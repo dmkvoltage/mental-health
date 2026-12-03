@@ -34,6 +34,9 @@ class WellbeingStore extends ChangeNotifier {
     name = _preferences.getString('name') ?? '';
     goals = _preferences.getStringList('goals') ?? ['Feel calmer'];
     savedLessons = (_preferences.getStringList('savedLessons') ?? []).toSet();
+    showInspiration = _preferences.getBool('showInspiration') ?? true;
+    reduceMotion = _preferences.getBool('reduceMotion') ?? false;
+    largerText = _preferences.getBool('largerText') ?? false;
     try {
       entries = (jsonDecode(_preferences.getString('entries') ?? '[]') as List)
           .map((e) => JournalEntry.fromJson(e as Map<String, dynamic>))
@@ -48,6 +51,27 @@ class WellbeingStore extends ChangeNotifier {
   late List<String> goals;
   late Set<String> savedLessons;
   late List<JournalEntry> entries;
+  late bool showInspiration;
+  late bool reduceMotion;
+  late bool largerText;
+
+  Future<void> setPreference(String key, bool value) async {
+    if (!['showInspiration', 'reduceMotion', 'largerText'].contains(key)) {
+      throw ArgumentError.value(key, 'key');
+    }
+    if (await _save(() => _preferences.setBool(key, value))) {
+      switch (key) {
+        case 'showInspiration':
+          showInspiration = value;
+        case 'reduceMotion':
+          reduceMotion = value;
+        case 'largerText':
+          largerText = value;
+      }
+      notifyListeners();
+    }
+  }
+
   String? storageError;
   String get displayName => name.trim().isEmpty ? 'friend' : name.trim();
   JournalEntry? get today {
@@ -152,6 +176,9 @@ class WellbeingStore extends ChangeNotifier {
         'entries',
         'savedLessons',
         'onboarded',
+        'showInspiration',
+        'reduceMotion',
+        'largerText',
       ]) {
         if (!await _preferences.remove(key)) {
           return false;
@@ -165,6 +192,9 @@ class WellbeingStore extends ChangeNotifier {
       entries = [];
       savedLessons = {};
       onboarded = false;
+      showInspiration = true;
+      reduceMotion = false;
+      largerText = false;
       notifyListeners();
     }
   }

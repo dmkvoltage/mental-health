@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppTheme {
-  static const forest = Color(0xFF26734D);
+  static const forest = Color(0xFF25882E);
+  static const green = Color(0xFF2DAA35);
+  static const leaf = Color(0xFF24842E);
   static const deepForest = Color(0xFF173F32);
-  static const lime = Color(0xFFD9EDAA);
+  static const lime = Color(0xFFD9EFC0);
   static const sage = Color(0xFF9BBBAA);
-  static const mint = Color(0xFFEAF2E7);
+  static const mint = Color(0xFFEFF8E9);
   static const paper = Color(0xFFFAF9F5);
   static const ink = Color(0xFF1D332E);
   static const mutedInk = Color(0xFF62736D);
@@ -16,14 +18,30 @@ abstract final class AppTheme {
   static final light = ThemeData(
     useMaterial3: true,
     fontFamily: 'Lato',
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _ComfortableTransitions(),
+        TargetPlatform.iOS: _ComfortableTransitions(),
+        TargetPlatform.macOS: _ComfortableTransitions(),
+        TargetPlatform.windows: _ComfortableTransitions(),
+        TargetPlatform.linux: _ComfortableTransitions(),
+      },
+    ),
     colorScheme: ColorScheme.fromSeed(
       seedColor: forest,
       primary: forest,
-      secondary: const Color(0xFFD99070),
+      secondary: leaf,
       surface: Colors.white,
       error: const Color(0xFF9A3D38),
+      onPrimary: Colors.white,
     ),
     scaffoldBackgroundColor: paper,
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: leaf),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(foregroundColor: leaf),
+    ),
     textTheme: const TextTheme(
       headlineMedium: TextStyle(
         color: ink,
@@ -105,4 +123,25 @@ abstract final class AppTheme {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
   );
+}
+
+class _ComfortableTransitions extends PageTransitionsBuilder {
+  const _ComfortableTransitions();
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return const FadeUpwardsPageTransitionsBuilder().buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
 }

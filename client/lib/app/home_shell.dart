@@ -9,6 +9,10 @@ import '../features/learn/presentation/learn_screen.dart';
 import '../features/journal/presentation/journal_screen.dart';
 import '../features/care/presentation/care_screen.dart';
 import '../shared/widgets/wellness_ui.dart';
+import '../shared/widgets/app_header.dart';
+import '../shared/widgets/wellness_navigation.dart';
+import '../features/wellbeing/presentation/breathing_screen.dart';
+import '../features/wellbeing/presentation/grounding_screen.dart';
 import 'app_theme.dart';
 
 class HomeShell extends StatefulWidget {
@@ -196,29 +200,173 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
             ),
-          Expanded(child: body),
+          Expanded(
+            child: Column(
+              children: [
+                AppHeader(onOpenChat: () => _openTab(2)),
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: body,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: wide
           ? null
-          : DecoratedBox(
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: AppTheme.line)),
-              ),
-              child: NavigationBar(
-                selectedIndex: _selectedIndex,
-                onDestinationSelected: _openTab,
-                destinations: destinations
-                    .map(
-                      (d) => NavigationDestination(
-                        icon: Icon(d.$2, size: 23),
-                        selectedIcon: Icon(d.$3, size: 23),
-                        label: d.$1,
-                      ),
-                    )
-                    .toList(),
-              ),
+          : WellnessNavigation(
+              selectedIndex: _selectedIndex,
+              onSelected: _openTab,
+              onTools: _showQuickTools,
             ),
+    );
+  }
+
+  void _showQuickTools() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppTheme.paper,
+      builder: (sheetContext) => SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppTheme.line,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  const Expanded(child: Eyebrow('A little care, within reach')),
+                  IconButton(
+                    tooltip: 'Close quick tools',
+                    onPressed: () => Navigator.pop(sheetContext),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              Text(
+                'What would help right now?',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 8),
+              const Text('Choose one small step. We’ll meet you there.'),
+              const SizedBox(height: 22),
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  final columns = bounds.maxWidth > 500 ? 3 : 2;
+                  final options = [
+                    (
+                      'Talk it through',
+                      Icons.chat_bubble_outline_rounded,
+                      AppTheme.mint,
+                      () => _openTab(2),
+                    ),
+                    (
+                      'Take a breath',
+                      Icons.air_rounded,
+                      AppTheme.lavender,
+                      () => Navigator.push(
+                        this.context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const BreathingScreen(),
+                        ),
+                      ),
+                    ),
+                    (
+                      'Find grounding',
+                      Icons.spa_outlined,
+                      AppTheme.peach,
+                      () => Navigator.push(
+                        this.context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const GroundingScreen(),
+                        ),
+                      ),
+                    ),
+                    (
+                      'Write a little',
+                      Icons.edit_note_rounded,
+                      const Color(0xFFF3EBCF),
+                      () => _openTab(3),
+                    ),
+                    (
+                      'Learn something',
+                      Icons.auto_stories_outlined,
+                      AppTheme.mint,
+                      () => _openTab(1),
+                    ),
+                    (
+                      'Find support',
+                      Icons.favorite_outline_rounded,
+                      AppTheme.lavender,
+                      () => _openTab(4),
+                    ),
+                  ];
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: options
+                        .map(
+                          (option) => SizedBox(
+                            width:
+                                (bounds.maxWidth - 12 * (columns - 1)) /
+                                columns,
+                            child: SurfaceCard(
+                              color: option.$3,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 22,
+                              ),
+                              onTap: () {
+                                Navigator.pop(sheetContext);
+                                option.$4();
+                              },
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    option.$2,
+                                    size: 30,
+                                    color: AppTheme.leaf,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    option.$1,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: AppTheme.ink,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

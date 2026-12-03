@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../app/app_theme.dart';
 import '../../../core/state/wellbeing_store.dart';
 import '../../../shared/widgets/wellness_ui.dart';
+import '../../../shared/widgets/awareness_collection.dart';
 import '../../journal/presentation/journal_screen.dart';
 import '../../learn/presentation/learn_screen.dart';
 import '../../care/presentation/care_screen.dart';
@@ -31,56 +32,6 @@ class HomeScreen extends StatelessWidget {
         : 'Good evening';
     return WellnessPage(
       children: [
-        Row(
-          children: [
-            const BrandMark(size: 38),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'mindcare',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.7,
-                    color: AppTheme.deepForest,
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Care and support',
-              onPressed:
-                  onOpenCare ??
-                  () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const Scaffold(body: CareScreen()),
-                    ),
-                  ),
-              icon: const Icon(Icons.favorite_outline_rounded, size: 22),
-            ),
-            const SizedBox(width: 7),
-            InkWell(
-              onTap: () => showProfile(context),
-              borderRadius: BorderRadius.circular(18),
-              child: CircleAvatar(
-                radius: 20,
-                backgroundColor: AppTheme.lime,
-                child: Text(
-                  store.displayName.substring(0, 1).toUpperCase(),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.deepForest,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 30),
         Text(
           '$greeting, ${store.displayName} ☀',
           style: const TextStyle(fontSize: 14, color: AppTheme.mutedInk),
@@ -95,6 +46,10 @@ class HomeScreen extends StatelessWidget {
         const SizedBox(height: 8),
         const Text('Your mind matters. Today, and every day.'),
         const SizedBox(height: 26),
+        if (store.name.trim().isEmpty || store.goals.isEmpty) ...[
+          const _ProfilePrompt(),
+          const SizedBox(height: 20),
+        ],
         _Hero(onOpenChat: onOpenChat),
         const SizedBox(height: 28),
         LayoutBuilder(
@@ -373,6 +328,10 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 28),
+        if (store.showInspiration) ...[
+          const AwarenessCollection(),
+          const SizedBox(height: 28),
+        ],
         const Center(
           child: Text(
             'GROW AT YOUR OWN PACE',
@@ -449,4 +408,68 @@ class _Hero extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _ProfilePrompt extends StatefulWidget {
+  const _ProfilePrompt();
+  @override
+  State<_ProfilePrompt> createState() => _ProfilePromptState();
+}
+
+class _ProfilePromptState extends State<_ProfilePrompt> {
+  bool _dismissed = false;
+  @override
+  Widget build(BuildContext context) {
+    if (_dismissed) return const SizedBox.shrink();
+    final store = context.watch<WellbeingStore>();
+    final progress =
+        ((store.name.trim().isNotEmpty ? 1 : 0) +
+            (store.goals.isNotEmpty ? 1 : 0)) /
+        2;
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Make this space yours',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Dismiss profile suggestion',
+                onPressed: () => setState(() => _dismissed = true),
+                icon: const Icon(Icons.close_rounded, size: 19),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(
+            value: progress,
+            color: AppTheme.green,
+            backgroundColor: AppTheme.lime,
+            borderRadius: BorderRadius.circular(10),
+            minHeight: 6,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Add your name & intentions.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+              TextButton(
+                onPressed: () => showProfile(context),
+                child: const Text('Personalize'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

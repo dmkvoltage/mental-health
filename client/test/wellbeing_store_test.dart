@@ -16,8 +16,12 @@ void main() {
       );
       expect(await store.saveEntry(2, ' A moment of quiet. '), isTrue);
       await store.toggleLesson('sleep');
+      await store.setPreference('largerText', true);
+      await store.setPreference('reduceMotion', true);
       final reloaded = WellbeingStore(preferences);
       expect(reloaded.name, 'Ada');
+      expect(reloaded.largerText, isTrue);
+      expect(reloaded.reduceMotion, isTrue);
       expect(reloaded.goals, ['Sleep better']);
       expect(reloaded.savedLessons, {'sleep'});
       expect(reloaded.today?.note, 'A moment of quiet.');
@@ -26,6 +30,8 @@ void main() {
       await reloaded.clearPersonalData();
       final cleared = WellbeingStore(preferences);
       expect(cleared.onboarded, isFalse);
+      expect(cleared.largerText, isFalse);
+      expect(cleared.reduceMotion, isFalse);
       expect(cleared.name, isEmpty);
       expect(cleared.savedLessons, isEmpty);
     },

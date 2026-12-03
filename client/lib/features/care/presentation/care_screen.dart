@@ -369,7 +369,7 @@ class ProfileScreen extends StatelessWidget {
               if (clear == true) {
                 await store.clearPersonalData();
                 if (context.mounted && !store.onboarded) {
-                  Navigator.pop(context);
+                  Navigator.popUntil(context, (route) => route.isFirst);
                 }
               }
             },

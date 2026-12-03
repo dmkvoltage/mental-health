@@ -76,7 +76,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       children: List.generate(
                         3,
                         (i) => AnimatedContainer(
-                          duration: const Duration(milliseconds: 250),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 250),
                           margin: const EdgeInsets.only(right: 6),
                           width: i == _step ? 32 : 9,
                           height: 6,

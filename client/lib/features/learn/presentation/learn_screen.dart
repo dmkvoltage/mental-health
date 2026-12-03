@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../app/app_theme.dart';
 import '../../../core/state/wellbeing_store.dart';
 import '../../../shared/widgets/wellness_ui.dart';
+import '../../../shared/widgets/awareness_collection.dart';
 import '../../wellbeing/presentation/tools_screen.dart';
 
 class WellnessLesson {
@@ -326,6 +327,8 @@ class _LearnScreenState extends State<LearnScreen> {
             );
           },
         ),
+        const SizedBox(height: 28),
+        const AwarenessCollection(),
         const SizedBox(height: 24),
         const Text(
           'Educational content, adapted in original words from the sources linked in each lesson. It does not diagnose or replace care.',
@@ -350,35 +353,46 @@ class LessonCard extends StatelessWidget {
           height: 132,
           width: double.infinity,
           color: lesson.color,
-          child: Stack(
-            children: [
-              Positioned(
-                right: -15,
-                top: -30,
-                child: Icon(
-                  Icons.circle_outlined,
-                  size: 180,
-                  color: AppTheme.forest.withValues(alpha: .08),
+          child: ['feelings', 'connection', 'confidence'].contains(lesson.id)
+              ? Image.asset(
+                  WellnessImages.people,
+                  fit: BoxFit.cover,
+                  semanticLabel:
+                      'A diverse collection of minds and experiences',
+                )
+              : Stack(
+                  children: [
+                    Positioned(
+                      right: -15,
+                      top: -30,
+                      child: Icon(
+                        Icons.circle_outlined,
+                        size: 180,
+                        color: AppTheme.forest.withValues(alpha: .08),
+                      ),
+                    ),
+                    Center(
+                      child: Icon(
+                        lesson.icon,
+                        size: 64,
+                        color: AppTheme.deepForest,
+                      ),
+                    ),
+                    Positioned(
+                      left: 16,
+                      bottom: 12,
+                      child: Text(
+                        '${lesson.minutes} MIN READ',
+                        style: const TextStyle(
+                          fontSize: 9,
+                          letterSpacing: 1.2,
+                          color: AppTheme.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              Center(
-                child: Icon(lesson.icon, size: 64, color: AppTheme.deepForest),
-              ),
-              Positioned(
-                left: 16,
-                bottom: 12,
-                child: Text(
-                  '${lesson.minutes} MIN READ',
-                  style: const TextStyle(
-                    fontSize: 9,
-                    letterSpacing: 1.2,
-                    color: AppTheme.ink,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
         Padding(
           padding: const EdgeInsets.all(18),

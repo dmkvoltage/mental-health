@@ -28,6 +28,21 @@ class MindCareApp extends StatelessWidget {
         title: 'MindCare',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
+        builder: (context, child) => Consumer<WellbeingStore>(
+          builder: (context, store, _) {
+            final media = MediaQuery.of(context);
+            return MediaQuery(
+              data: media.copyWith(
+                disableAnimations:
+                    media.disableAnimations || store.reduceMotion,
+                textScaler: store.largerText
+                    ? TextScaler.linear(media.textScaler.scale(1) * 1.15)
+                    : media.textScaler,
+              ),
+              child: child!,
+            );
+          },
+        ),
         home: Consumer<WellbeingStore>(
           builder: (_, store, child) =>
               store.onboarded ? const HomeShell() : const OnboardingScreen(),

@@ -118,10 +118,72 @@ void main() {
     await tester.pumpWidget(
       MindCareApp(chatRepository: _Repository(), wellbeingStore: store),
     );
-    for (final label in ['Explore', 'My journal', 'Care', 'Chat', 'Today']) {
+    for (final label in ['Explore', 'My journal', 'Care', 'Today']) {
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('header opens search and settings and preferences persist', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = await _store();
+    await tester.pumpWidget(
+      MindCareApp(chatRepository: _Repository(), wellbeingStore: store),
+    );
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Comfort & appearance'), findsOneWidget);
+    await tester.tap(find.text('Daily inspiration'));
+    await tester.pumpAndSettle();
+    expect(store.showInspiration, isFalse);
+    expect(
+      WellbeingStore(await SharedPreferences.getInstance()).showInspiration,
+      isFalse,
+    );
+    await tester.tap(find.text('Larger text'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Reduce motion'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reduce motion'));
+    await tester.pumpAndSettle();
+    final restored = WellbeingStore(await SharedPreferences.getInstance());
+    expect(restored.largerText, isTrue);
+    expect(restored.reduceMotion, isTrue);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'sleep');
+    await tester.pumpAndSettle();
+    expect(find.text('A gentler way to end your day'), findsOneWidget);
+    expect(find.text('When your mind feels too full'), findsNothing);
+  });
+
+  testWidgets('raised tools button opens a working breathing shortcut', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MindCareApp(
+        chatRepository: _Repository(),
+        wellbeingStore: await _store(),
+      ),
+    );
+    await tester.tap(find.byTooltip('Open quick tools'));
+    await tester.pumpAndSettle();
+    expect(find.text('What would help right now?'), findsOneWidget);
+    await tester.tap(find.text('Take a breath'));
+    await tester.pumpAndSettle();
+    expect(find.text('Breathing space'), findsOneWidget);
+    expect(find.text('Start exercise'), findsOneWidget);
   });
 
   for (final size in [
@@ -143,7 +205,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       // Layout exceptions are reported by the test binding below.
-      for (final label in ['Explore', 'My journal', 'Care', 'Chat', 'Today']) {
+      await tester.tap(find.byTooltip('Conversations'));
+      await tester.pumpAndSettle();
+      expect(find.text('A space to talk'), findsOneWidget);
+      for (final label in ['Explore', 'My journal', 'Care', 'Today']) {
         await tester.tap(find.text(label).last);
         await tester.pumpAndSettle();
         // Let the binding report full layout diagnostics.

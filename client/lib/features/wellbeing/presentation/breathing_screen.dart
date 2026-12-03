@@ -83,7 +83,8 @@ class _BreathingScreenState extends State<BreathingScreen>
                   AnimatedBuilder(
                     animation: _breathController,
                     builder: (context, child) {
-                      final scale = _isRunning
+                      final scale =
+                          _isRunning && !MediaQuery.disableAnimationsOf(context)
                           ? 0.88 + (_breathController.value * 0.12)
                           : 1.0;
                       final instruction = !_isRunning

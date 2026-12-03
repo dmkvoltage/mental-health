@@ -152,7 +152,7 @@ class BrandMark extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: AppTheme.forest,
+      color: AppTheme.green,
       borderRadius: BorderRadius.circular(size * .35),
     ),
     child: Icon(Icons.spa_rounded, color: AppTheme.lime, size: size * .58),
@@ -215,7 +215,9 @@ class MoodPicker extends StatelessWidget {
                 child: Column(
                   children: [
                     AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
                       width: 48,
                       height: 52,
                       decoration: BoxDecoration(

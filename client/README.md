@@ -4,8 +4,8 @@ A mobile-first mental wellbeing companion built with Flutter. The client uses a
 feature-based structure and connects to the FastAPI chat endpoint in `../server`.
 It includes a three-step onboarding flow, a personalized Today dashboard, an
 education library, daily check-ins and a journal, guided breathing and grounding,
-and a Care area with professional support resources. Navigation adapts from a
-bottom bar on phones to a sidebar on desktop. It does not provide diagnosis or replace professional care.
+and a Care area with professional support resources. Navigation adapts from a raised-center bottom bar on phones to a sidebar on
+desktop. A shared header provides profile, search, conversations, and settings. It does not provide diagnosis or replace professional care.
 
 ## Run locally
 
@@ -152,3 +152,22 @@ flutter build web --release --no-web-resources-cdn
 The tests cover onboarding, persisted check-ins/reflections, local-data deletion,
 bookmarks, existing chat text/audio behavior, and navigation layouts at phone,
 tablet and desktop widths, including larger phone text.
+
+### Header, navigation, and illustration refinements
+
+The phone navigation keeps Today, Explore, My journal, and Care within reach.
+The raised green Tools button opens six working shortcuts; AI chat remains one
+header tap away through Conversations. Header search filters the education
+library and links to the wellbeing toolkit. Settings stores larger-text,
+reduced-motion, and daily-inspiration preferences locally. Reduced motion removes
+page transitions and breathing-pulse scaling while preserving exercise timing.
+
+All five existing wellbeing illustrations are used: the text-free diverse-minds
+image appears on emotion, relationship, and self-kindness lesson cards, and the
+four campaign posters appear in an awareness collection on Today and Explore.
+Poster text remains visible without cropping; the collection explicitly describes
+awareness content as relevant throughout the year. Existing application screenshots
+are retained as references. The original two generated illustrations remain in use.
+
+A profile suggestion is shown when an optional name or intentions are missing;
+its progress reflects those two fields and the suggestion can be dismissed.

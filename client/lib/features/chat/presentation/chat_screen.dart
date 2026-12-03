@@ -58,6 +58,12 @@ class _ChatScreenState extends State<ChatScreen> {
       _lastMessageCount = messages.length;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollController.hasClients && messages.length > 1) {
+          if (MediaQuery.disableAnimationsOf(context)) {
+            _scrollController.jumpTo(
+              _scrollController.position.maxScrollExtent,
+            );
+            return;
+          }
           _scrollController.animateTo(
             _scrollController.position.maxScrollExtent,
             duration: const Duration(milliseconds: 280),
