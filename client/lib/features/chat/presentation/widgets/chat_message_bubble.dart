@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../../../../app/app_theme.dart';
 import '../../domain/chat_message.dart';
+import '../../../../shared/branding/mira_mark.dart';
+import 'chat_response_body.dart';
 
 class ChatMessageBubble extends StatelessWidget {
   const ChatMessageBubble({required this.message, this.onReply, super.key});
@@ -23,14 +25,7 @@ class ChatMessageBubble extends StatelessWidget {
             : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!isUser) ...[
-            const CircleAvatar(
-              radius: 17,
-              backgroundColor: AppTheme.lavender,
-              child: Icon(Icons.spa_rounded, size: 18, color: AppTheme.forest),
-            ),
-            const SizedBox(width: 9),
-          ],
+          if (!isUser) ...[const MiraMark(size: 34), const SizedBox(width: 9)],
           Flexible(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
@@ -125,14 +120,14 @@ class ChatMessageBubble extends StatelessWidget {
                                     ),
                                 ],
                               ),
-                          child: Text(
-                            message.text,
-                            textAlign: TextAlign.left,
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(
-                                  color: isUser ? Colors.white : AppTheme.ink,
-                                ),
-                          ),
+                          child: isUser
+                              ? Text(
+                                  message.text,
+                                  textAlign: TextAlign.left,
+                                  style: Theme.of(context).textTheme.bodyLarge
+                                      ?.copyWith(color: Colors.white),
+                                )
+                              : ChatResponseBody(text: message.text),
                         ),
                       ],
                     ),

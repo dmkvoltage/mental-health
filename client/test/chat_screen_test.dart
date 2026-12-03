@@ -133,6 +133,7 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
       expect(find.byTooltip('Stop generating'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'My next thought');
+      await tester.pumpAndSettle();
       final listHeight = tester.getSize(find.byType(ListView)).height;
       await tester.drag(find.byType(ListView), const Offset(0, 200));
       await tester.pumpAndSettle();
@@ -148,9 +149,7 @@ void main() {
       expect(scrollable.position.pixels, closeTo(position, 1));
       expect(find.text('My next thought'), findsOneWidget);
       expect(tester.testTextInput.isVisible, isTrue);
-      await tester.tap(find.text('Jump to latest'));
-      await tester.pumpAndSettle();
-      expect(scrollable.position.extentAfter, lessThan(1));
+      expect(tester.getSize(find.byType(ListView)).height, listHeight);
       await tester.tap(find.byTooltip('Stop generating'));
       await tester.pumpAndSettle();
       await repository.events.close();
@@ -198,15 +197,9 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, 200));
       await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
-      expect(find.text('Jump to latest'), findsOneWidget);
+      expect(find.text('Jump to latest'), findsNothing);
       expect(tester.getSize(find.byType(ListView)).height, listHeight);
-      expect(
-        find.ancestor(
-          of: find.text('Jump to latest'),
-          matching: find.byType(Positioned),
-        ),
-        findsOneWidget,
-      );
+
       expect(tester.takeException(), isNull);
     },
   );
@@ -306,10 +299,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(tester.testTextInput.isVisible, isTrue);
-      expect(
-        tester.getTopLeft(find.text('A space to talk')).dy,
-        greaterThanOrEqualTo(34),
-      );
+      expect(tester.getTopLeft(find.text('Mira')).dy, greaterThanOrEqualTo(34));
       await tester.enterText(
         find.byType(TextField),
         'I feel stressed.\nI would like to talk.\nIt has been a long day.\nCan you help me reflect?',
@@ -325,6 +315,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('A gentle response.'), findsOneWidget);
       tester.view.viewInsets = const FakeViewPadding();
+      await tester.pumpAndSettle();
+      expect(find.text('Today'), findsNothing);
+      await tester.tap(find.byTooltip('Back to home'));
       await tester.pumpAndSettle();
       expect(find.text('Today'), findsOneWidget);
       expect(find.byTooltip('Settings'), findsOneWidget);
@@ -342,7 +335,7 @@ void main() {
       ),
     );
 
-    expect(find.text('A space to talk'), findsOneWidget);
+    expect(find.text('Mira'), findsOneWidget);
     expect(find.byTooltip('Record a voice message'), findsOneWidget);
     expect(
       find.textContaining('not a substitute for professional care'),

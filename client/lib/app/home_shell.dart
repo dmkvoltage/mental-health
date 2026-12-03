@@ -24,7 +24,11 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
-  void _openTab(int index) => setState(() => _selectedIndex = index);
+  void _openTab(int index) {
+    if (index != _selectedIndex) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _selectedIndex = index);
+  }
+
   static const destinations = [
     ('Today', Icons.grid_view_outlined, Icons.grid_view_rounded),
     ('Explore', Icons.auto_stories_outlined, Icons.auto_stories_rounded),
@@ -35,6 +39,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final chatActive = _selectedIndex == 2;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final body = IndexedStack(
       index: _selectedIndex,
@@ -52,150 +57,164 @@ class _HomeShellState extends State<HomeShell> {
         const LearnScreen(),
         ChangeNotifierProvider(
           create: (context) => ChatController(context.read<ChatRepository>()),
-          child: const ChatScreen(embedded: true),
+          child: ChatScreen(embedded: true, onBack: () => _openTab(0)),
         ),
         const JournalScreen(),
         const CareScreen(),
       ],
     );
-    return Scaffold(
-      // The shell owns keyboard resizing for all embedded tab screens.
-      resizeToAvoidBottomInset: true,
-      body: Row(
-        children: [
-          if (wide)
-            Container(
-              width: 226,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(right: BorderSide(color: AppTheme.line)),
-              ),
-              child: SafeArea(
-                child: LayoutBuilder(
-                  builder: (context, bounds) => SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: bounds.maxHeight),
-                      child: IntrinsicHeight(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 32,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                children: [
-                                  BrandMark(),
-                                  SizedBox(width: 12),
-                                  Expanded(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        'mindcare',
-                                        style: TextStyle(
-                                          fontSize: 25,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -1,
-                                          color: AppTheme.deepForest,
+    return PopScope(
+      canPop: !chatActive,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && chatActive) _openTab(0);
+      },
+      child: Scaffold(
+        // The shell owns keyboard resizing for all embedded tab screens.
+        resizeToAvoidBottomInset: true,
+        body: Row(
+          children: [
+            if (wide && !chatActive)
+              Container(
+                width: 226,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(right: BorderSide(color: AppTheme.line)),
+                ),
+                child: SafeArea(
+                  child: LayoutBuilder(
+                    builder: (context, bounds) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: bounds.maxHeight,
+                        ),
+                        child: IntrinsicHeight(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 32,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Row(
+                                  children: [
+                                    BrandMark(),
+                                    SizedBox(width: 12),
+                                    Expanded(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'mindcare',
+                                          style: TextStyle(
+                                            fontSize: 25,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -1,
+                                            color: AppTheme.deepForest,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              const Padding(
-                                padding: EdgeInsets.only(left: 2),
-                                child: Text(
-                                  'Room to feel. Space to grow.',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppTheme.mutedInk,
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 2),
+                                  child: Text(
+                                    'Room to feel. Space to grow.',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: AppTheme.mutedInk,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 46),
-                              const Eyebrow('Your everyday space'),
-                              const SizedBox(height: 20),
-                              for (var i = 0; i < destinations.length; i++)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Material(
-                                    color: _selectedIndex == i
-                                        ? AppTheme.mint
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(15),
-                                    child: ListTile(
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(15),
-                                      ),
-                                      leading: Icon(
-                                        _selectedIndex == i
-                                            ? destinations[i].$3
-                                            : destinations[i].$2,
-                                        color: _selectedIndex == i
-                                            ? AppTheme.forest
-                                            : AppTheme.mutedInk,
-                                      ),
-                                      title: Text(
-                                        destinations[i].$1,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: _selectedIndex == i
-                                              ? FontWeight.w800
-                                              : FontWeight.w700,
+                                const SizedBox(height: 46),
+                                const Eyebrow('Your everyday space'),
+                                const SizedBox(height: 20),
+                                for (var i = 0; i < destinations.length; i++)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Material(
+                                      color: _selectedIndex == i
+                                          ? AppTheme.mint
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(15),
+                                      child: ListTile(
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            15,
+                                          ),
+                                        ),
+                                        leading: Icon(
+                                          _selectedIndex == i
+                                              ? destinations[i].$3
+                                              : destinations[i].$2,
                                           color: _selectedIndex == i
                                               ? AppTheme.forest
                                               : AppTheme.mutedInk,
                                         ),
+                                        title: Text(
+                                          destinations[i].$1,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: _selectedIndex == i
+                                                ? FontWeight.w800
+                                                : FontWeight.w700,
+                                            color: _selectedIndex == i
+                                                ? AppTheme.forest
+                                                : AppTheme.mutedInk,
+                                          ),
+                                        ),
+                                        onTap: () => _openTab(i),
                                       ),
-                                      onTap: () => _openTab(i),
                                     ),
                                   ),
-                                ),
-                              const Spacer(),
-                              SurfaceCard(
-                                color: AppTheme.mint,
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Icon(
-                                      Icons.spa_outlined,
-                                      color: AppTheme.forest,
-                                      size: 28,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    const Text(
-                                      'A pause is productive, too.',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.deepForest,
+                                const Spacer(),
+                                SurfaceCard(
+                                  color: AppTheme.mint,
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(
+                                        Icons.spa_outlined,
+                                        color: AppTheme.forest,
+                                        size: 28,
                                       ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    TextButton(
-                                      onPressed: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => const ToolsScreen(),
+                                      const SizedBox(height: 12),
+                                      const Text(
+                                        'A pause is productive, too.',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.deepForest,
                                         ),
                                       ),
-                                      child: const Text('Take a moment →'),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 8),
+                                      TextButton(
+                                        onPressed: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => const ToolsScreen(),
+                                          ),
+                                        ),
+                                        child: const Text('Take a moment →'),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 20),
-                              TextButton.icon(
-                                onPressed: () => showProfile(context),
-                                icon: const Icon(Icons.tune_rounded, size: 18),
-                                label: const Text('Your space & privacy'),
-                              ),
-                            ],
+                                const SizedBox(height: 20),
+                                TextButton.icon(
+                                  onPressed: () => showProfile(context),
+                                  icon: const Icon(
+                                    Icons.tune_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Your space & privacy'),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -203,32 +222,33 @@ class _HomeShellState extends State<HomeShell> {
                   ),
                 ),
               ),
-            ),
-          Expanded(
-            child: Column(
-              children: [
-                if (!keyboardVisible) AppHeader(onOpenChat: () => _openTab(2)),
-                Expanded(
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    // The chat app bar owns the status-bar inset once the
-                    // shared header is hidden for the keyboard.
-                    removeTop: !keyboardVisible,
-                    child: body,
+            Expanded(
+              child: Column(
+                children: [
+                  if (!keyboardVisible && !chatActive)
+                    AppHeader(onOpenChat: () => _openTab(2)),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      // The chat app bar owns the status-bar inset once the
+                      // shared header is hidden for the keyboard.
+                      removeTop: !keyboardVisible && !chatActive,
+                      child: body,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+        bottomNavigationBar: wide || keyboardVisible || chatActive
+            ? null
+            : WellnessNavigation(
+                selectedIndex: _selectedIndex,
+                onSelected: _openTab,
+                onTools: _showQuickTools,
+              ),
       ),
-      bottomNavigationBar: wide || keyboardVisible
-          ? null
-          : WellnessNavigation(
-              selectedIndex: _selectedIndex,
-              onSelected: _openTab,
-              onTools: _showQuickTools,
-            ),
     );
   }
 

@@ -8,6 +8,7 @@ import 'package:http_parser/http_parser.dart';
 import '../../../core/network/api_exception.dart';
 import '../domain/chat_message.dart';
 import '../domain/chat_stream.dart';
+import 'conversation_identity.dart';
 
 class ChatApiDataSource {
   const ChatApiDataSource({
@@ -21,6 +22,16 @@ class ChatApiDataSource {
   final http.Client client;
   final Uri baseUri;
 
+  Future<Map<String, String>> _requestHeaders() async {
+    final existing =
+        headers['X-Conversation-Key'] ?? headers['x-conversation-key'];
+    if (existing != null) return headers;
+    return {
+      ...headers,
+      'X-Conversation-Key': await loadConversationKey(baseUri),
+    };
+  }
+
   Future<ChatReply> sendMessage(String message, {String? sessionId}) async {
     final requestBody = <String, Object>{
       'message': message,
@@ -31,7 +42,10 @@ class ChatApiDataSource {
       final response = await client
           .post(
             baseUri.resolve('/api/chat'),
-            headers: {...headers, 'content-type': 'application/json'},
+            headers: {
+              ...await _requestHeaders(),
+              'content-type': 'application/json',
+            },
             body: jsonEncode(requestBody),
           )
           .timeout(const Duration(seconds: 45));
@@ -65,7 +79,7 @@ class ChatApiDataSource {
       'POST',
       baseUri.resolve('/api/chat/audio'),
     );
-    request.headers.addAll(headers);
+    request.headers.addAll(await _requestHeaders());
     if (sessionId != null) {
       request.fields['session_id'] = sessionId;
     }
@@ -114,7 +128,7 @@ class ChatApiDataSource {
     String? replyToMessageId,
     String? requestId,
     required ChatCancellation cancellation,
-  }) {
+  }) async* {
     final request =
         http.AbortableRequest(
             'POST',
@@ -122,7 +136,7 @@ class ChatApiDataSource {
             abortTrigger: cancellation.whenCancelled,
           )
           ..headers.addAll({
-            ...headers,
+            ...await _requestHeaders(),
             'content-type': 'application/json',
             'accept': 'text/event-stream',
           })
@@ -132,7 +146,7 @@ class ChatApiDataSource {
             'reply_to_message_id': ?replyToMessageId,
             'request_id': ?requestId,
           });
-    return _readStream(request, cancellation: cancellation);
+    yield* _readStream(request, cancellation: cancellation);
   }
 
   Stream<ChatStreamEvent> streamAudio(
@@ -142,14 +156,14 @@ class ChatApiDataSource {
     String? replyToMessageId,
     String? requestId,
     required ChatCancellation cancellation,
-  }) {
+  }) async* {
     final request =
         http.AbortableMultipartRequest(
             'POST',
             baseUri.resolve('/api/chat/audio'),
             abortTrigger: cancellation.whenCancelled,
           )
-          ..headers.addAll(headers)
+          ..headers.addAll(await _requestHeaders())
           ..fields['stream'] = 'true'
           ..headers['accept'] = 'text/event-stream'
           ..files.add(
@@ -165,7 +179,7 @@ class ChatApiDataSource {
       request.fields['reply_to_message_id'] = replyToMessageId;
     }
     if (requestId != null) request.fields['request_id'] = requestId;
-    return _readStream(request, cancellation: cancellation, isAudio: true);
+    yield* _readStream(request, cancellation: cancellation, isAudio: true);
   }
 
   Stream<ChatStreamEvent> _readStream(
@@ -335,7 +349,10 @@ class ChatApiDataSource {
   Future<ChatConversation?> readConversation(String id) async {
     try {
       final response = await client
-          .get(baseUri.resolve('/api/sessions/$id'), headers: headers)
+          .get(
+            baseUri.resolve('/api/sessions/$id'),
+            headers: await _requestHeaders(),
+          )
           .timeout(const Duration(seconds: 20));
       if (response.statusCode == 404) return null;
       if (response.statusCode != 200) {
@@ -388,7 +405,10 @@ class ChatApiDataSource {
   Future<void> deleteConversation(String id) async {
     try {
       final response = await client
-          .delete(baseUri.resolve('/api/sessions/$id'), headers: headers)
+          .delete(
+            baseUri.resolve('/api/sessions/$id'),
+            headers: await _requestHeaders(),
+          )
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 204 && response.statusCode != 404) {
         throw const ApiException(
@@ -412,6 +432,8 @@ class ChatApiDataSource {
       422 when isAudio =>
         'We could not transcribe that recording. Try speaking clearly and again.',
       422 => 'Please check your message and try again.',
+      401 =>
+        'Your conversation connection needs to be refreshed. Close and reopen the app, then retry.',
       503 =>
         'The chat service is temporarily unavailable. Please try again shortly.',
       502 when isAudio =>

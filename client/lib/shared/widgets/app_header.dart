@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../branding/mira_mark.dart';
 import 'package:provider/provider.dart';
 import '../../app/app_theme.dart';
 import '../../core/state/wellbeing_store.dart';
@@ -104,10 +105,7 @@ class AppHeader extends StatelessWidget {
                   IconButton(
                     tooltip: 'Conversations',
                     onPressed: onOpenChat,
-                    icon: const Icon(
-                      Icons.chat_bubble_outline_rounded,
-                      size: 23,
-                    ),
+                    icon: const MiraMark(size: 30),
                     color: AppTheme.mutedInk,
                     constraints: const BoxConstraints.tightFor(
                       width: 40,

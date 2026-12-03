@@ -11,9 +11,12 @@ import '../data/recording_storage/recording_storage.dart';
 import 'chat_controller.dart';
 import 'widgets/chat_message_bubble.dart';
 import '../domain/chat_message.dart';
+import '../../../shared/branding/mira_mark.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({this.embedded = false, super.key});
+  const ChatScreen({this.embedded = false, this.onBack, super.key});
+
+  final VoidCallback? onBack;
 
   /// An enclosing scaffold handles keyboard insets when used inside a tab.
   final bool embedded;
@@ -46,6 +49,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _sendMessage() {
+    if (!context.read<ChatController>().canSendMessage) return;
     final text = _textController.text;
     if (text.trim().isEmpty) {
       return;
@@ -111,35 +115,28 @@ class _ChatScreenState extends State<ChatScreen> {
     return Scaffold(
       resizeToAvoidBottomInset: !widget.embedded,
       appBar: AppBar(
-        toolbarHeight: 72,
+        toolbarHeight: 64,
         titleSpacing: 8,
+        leading: widget.onBack == null
+            ? null
+            : IconButton(
+                tooltip: 'Back to home',
+                onPressed: widget.onBack,
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
         title: Row(
           children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: AppTheme.mint,
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: const Icon(
-                Icons.spa_rounded,
-                color: AppTheme.forest,
-                size: 23,
-              ),
-            ),
+            const MiraMark(size: 44),
             const SizedBox(width: 11),
             const Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text('Mira', maxLines: 1, overflow: TextOverflow.ellipsis),
                   Text(
-                    'A space to talk',
+                    'MindCare · AI companion',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    'Mira · Your AI companion',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
@@ -152,7 +149,8 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         ),
         actions: [
-          if (controller.isSending)
+          if (controller.isSending &&
+              _composerKey.currentState?.hasRecording == true)
             IconButton(
               tooltip: 'Stop response',
               onPressed: controller.stopResponse,
@@ -185,7 +183,7 @@ class _ChatScreenState extends State<ChatScreen> {
           final compact = keyboardVisible || constraints.maxHeight < 420;
           return Column(
             children: [
-              if (!compact) const _ChatDisclaimer(),
+              if (!compact && messages.length == 1) const _ChatDisclaimer(),
               if (controller.isRestoring)
                 const LinearProgressIndicator(minHeight: 2),
               Expanded(
@@ -259,32 +257,6 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                       ),
                     ),
-                    if (!_followLatest)
-                      Positioned(
-                        right: 18,
-                        bottom: 8,
-                        child: TextButton.icon(
-                          style: TextButton.styleFrom(
-                            backgroundColor: Colors.transparent,
-                            foregroundColor: AppTheme.forest,
-                            textStyle: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              shadows: [
-                                Shadow(color: Colors.white, blurRadius: 5),
-                              ],
-                            ),
-                          ),
-                          onPressed: () {
-                            setState(() => _followLatest = true);
-                            _scrollToLatest();
-                          },
-                          icon: const Icon(
-                            Icons.arrow_downward_rounded,
-                            size: 16,
-                          ),
-                          label: const Text('Jump to latest'),
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -321,6 +293,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   isSending: controller.isSending,
                   onSend: _sendMessage,
                   onStopResponse: controller.stopResponse,
+                  onDiscardVoice: controller.dismissVoiceError,
                   onSendAudio: (bytes) =>
                       controller.sendAudio(bytes, fileName: 'recording.wav'),
                 ),
@@ -564,6 +537,7 @@ class _MessageComposer extends StatefulWidget {
     required this.isSending,
     required this.onSend,
     required this.onStopResponse,
+    required this.onDiscardVoice,
     required this.onSendAudio,
     super.key,
   });
@@ -575,6 +549,7 @@ class _MessageComposer extends StatefulWidget {
   final VoidCallback onSend;
   final VoidCallback onStopResponse;
   final Future<bool> Function(Uint8List audio) onSendAudio;
+  final VoidCallback onDiscardVoice;
 
   @override
   State<_MessageComposer> createState() => _MessageComposerState();
@@ -778,6 +753,7 @@ class _MessageComposerState extends State<_MessageComposer> {
           _isPreparingAudio = false;
           _audioError = null;
         });
+        widget.onDiscardVoice();
       }
     } on PlatformException {
       if (mounted) {
@@ -901,31 +877,6 @@ class _MessageComposerState extends State<_MessageComposer> {
                     ),
                   ),
                 ],
-                if (!widget.compact) ...[
-                  const SizedBox(height: 7),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.lock_outline_rounded,
-                        size: 13,
-                        color: AppTheme.mutedInk,
-                      ),
-                      SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          'Voice is sent to Groq for transcription; MindCare does not retain the recording.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppTheme.mutedInk,
-                            fontSize: 11,
-                            height: 1.3,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               ],
             ),
           ),
@@ -982,6 +933,9 @@ class _TextComposer extends StatelessWidget {
               focusNode: focusNode,
               enabled: !isStarting,
               onEditingComplete: () {},
+              style: Theme.of(
+                context,
+              ).textTheme.bodyLarge?.copyWith(fontSize: 15, height: 1.4),
               minLines: 1,
               maxLines: compact ? 3 : 5,
               maxLength: 4000,

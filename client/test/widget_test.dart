@@ -228,7 +228,9 @@ void main() {
       // Layout exceptions are reported by the test binding below.
       await tester.tap(find.byTooltip('Conversations'));
       await tester.pumpAndSettle();
-      expect(find.text('A space to talk'), findsOneWidget);
+      expect(find.text('Mira'), findsOneWidget);
+      await tester.tap(find.byTooltip('Back to home'));
+      await tester.pumpAndSettle();
       for (final label in ['Explore', 'My journal', 'Care', 'Today']) {
         await tester.tap(find.text(label).last);
         await tester.pumpAndSettle();

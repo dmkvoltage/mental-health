@@ -41,6 +41,17 @@ class ChatController extends ChangeNotifier {
   ChatQuote? _pendingQuote;
   bool _isRestoring = false;
   bool _restoreFailed = false;
+  bool _forgetFailed = false;
+  bool _lastSubmissionWasAudio = false;
+  bool get canSendMessage => !_isSending && !_isRestoring && !_restoreFailed;
+
+  void dismissVoiceError() {
+    if (_lastSubmissionWasAudio && !_isSending) {
+      _error = null;
+      notifyListeners();
+    }
+  }
+
   String? _memoryWarning;
   String? get memoryWarning => _memoryWarning;
   bool get isRestoring => _isRestoring;
@@ -128,6 +139,7 @@ class ChatController extends ChangeNotifier {
       return false;
     }
     _isRestoring = true;
+    _forgetFailed = false;
     notifyListeners();
     try {
       await repository.forgetConversation(sessionId);
@@ -136,6 +148,7 @@ class ChatController extends ChangeNotifier {
       return true;
     } catch (_) {
       if (!_disposed) {
+        _forgetFailed = true;
         _error = 'Your conversation could not be deleted. Please try again.';
       }
       return false;
@@ -155,6 +168,7 @@ class ChatController extends ChangeNotifier {
   Future<void> sendMessage(String input) async {
     final message = input.trim();
     if (message.isEmpty || _isSending || _isRestoring || _restoreFailed) return;
+    _lastSubmissionWasAudio = false;
     _responseIndex = null;
     _pendingRequestId = _requestId();
     _pendingMessage = message;
@@ -171,6 +185,10 @@ class ChatController extends ChangeNotifier {
       await restoreConversation();
       return;
     }
+    if (_forgetFailed) {
+      await forgetConversation();
+      return;
+    }
     if (_pendingMessage == null || _isSending || _isRestoring) return;
     if (_responseIndex != null) _messages.removeAt(_responseIndex!);
     _responseIndex = null;
@@ -181,6 +199,7 @@ class ChatController extends ChangeNotifier {
     if (audio.isEmpty || _isSending || _isRestoring || _restoreFailed) {
       return false;
     }
+    _lastSubmissionWasAudio = true;
     _pendingMessage = null;
     _pendingRequestId = _requestId();
     _pendingQuote = _replyTarget;
@@ -198,6 +217,7 @@ class ChatController extends ChangeNotifier {
     final cancellation = ChatCancellation();
     _cancellation = cancellation;
     _isSending = true;
+    _forgetFailed = false;
     _error = null;
     notifyListeners();
     bool transcriptAdded = false;
@@ -367,6 +387,7 @@ class ChatController extends ChangeNotifier {
     ++_operation;
     _isRestoring = false;
     _restoreFailed = false;
+    _forgetFailed = false;
     _replyTarget = null;
     _pendingQuote = null;
     unawaited(_remember(null));
