@@ -1,12 +1,12 @@
 from pathlib import Path
 
 from PyPDF2 import PdfReader
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_chroma import Chroma
 from langchain.schema import Document
+from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_chroma import Chroma
 
 from app.core.config import get_settings
+from app.core.embeddings import create_embeddings
 
 
 def load_pdf_documents(directory: Path) -> list[Document]:
@@ -38,7 +38,7 @@ def build_vector_store(data_dir: Path, vector_db_dir: Path) -> None:
         return
 
     print("Loading embedding model...")
-    embeddings = HuggingFaceEmbeddings()
+    embeddings = create_embeddings()
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=2000,
         chunk_overlap=500,

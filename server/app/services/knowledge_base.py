@@ -2,6 +2,7 @@ import os
 from typing import Any
 
 from app.core.config import Settings
+from app.core.embeddings import create_embeddings
 from app.models.chat import SourceReference
 
 MODEL_NAME = "llama-3.3-70b-versatile"
@@ -27,12 +28,12 @@ class KnowledgeBase:
         from langchain.prompts import PromptTemplate
         from langchain_chroma import Chroma
         from langchain_groq import ChatGroq
-        from langchain_huggingface import HuggingFaceEmbeddings
 
         database_path = settings.vector_db_dir / "chroma.sqlite3"
         if not database_path.is_file():
             raise RuntimeError(
-                "The Chroma vector database was not found. Run "
+                "The BAAI/bge-base-en-v1.5 Chroma vector database was not found. "
+                "Run "
                 "`python -m scripts.build_vector_store` to build it."
             )
         if not settings.groq_api_key:
@@ -41,7 +42,7 @@ class KnowledgeBase:
             )
 
         os.environ["GROQ_API_KEY"] = settings.groq_api_key
-        embeddings = HuggingFaceEmbeddings()
+        embeddings = create_embeddings()
         vectorstore = Chroma(
             persist_directory=str(settings.vector_db_dir),
             embedding_function=embeddings,

@@ -4,6 +4,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from app.core.embeddings import VECTOR_DB_DIRECTORY_NAME
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
 
@@ -26,5 +28,5 @@ def get_settings() -> Settings:
             origin.strip() for origin in origins.split(",") if origin.strip()
         ),
         data_dir=PROJECT_ROOT / "data",
-        vector_db_dir=PROJECT_ROOT / "vector_db_dir",
+        vector_db_dir=PROJECT_ROOT / VECTOR_DB_DIRECTORY_NAME,
     )
