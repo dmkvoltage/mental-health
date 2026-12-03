@@ -21,6 +21,8 @@ The bot is designed to provide information while encouraging local emergency and
 - **Sensitive Topic Detection**: Detects crisis-related keywords and responds with immediate safety guidance.
 - **Retrieval-Augmented Generation (RAG)**: Combines retrieval of relevant data from vector databases with generative responses for detailed and contextual answers.
 - **Frontend-independent API**: A **FastAPI** backend that can be used by a web frontend or mobile application.
+- **Flutter mobile client**: A wellbeing-first app with chat, mood check-ins, guided breathing, and grounding exercises.
+- **Optional voice messages**: Record a short message in chat, discard it if you change your mind, and receive the transcript with the reply.
 - **Conversation Sessions**: Create sessions, continue conversations, retrieve message history, and delete sessions through HTTP endpoints.
 - **Real-Time Data Processing**: Uses **LangChain** for natural language processing and real-time querying of vectorized mental health data.
 - **Text and PDF Processing**: Processes downloaded PDFs containing publicly available mental health data, enabling efficient querying of static resources.
@@ -39,7 +41,7 @@ server/
       dependencies.py
     core/           Settings and safety rules
     models/         Chat/session domain models
-    services/       Chat, knowledge base, sessions, PDF export
+    services/       Chat, audio transcription, knowledge base, sessions, PDF export
     main.py         FastAPI app factory and startup lifecycle
   scripts/
     build_vector_store.py
@@ -49,11 +51,15 @@ server/
   requirements.txt
   .env.example
 client/
-  public/assets/images/
+  lib/
+    app/              Theme and app navigation
+    features/         Chat, home, and wellbeing screens
+  test/
+  assets/images/
   README.md
 ```
 
-Routes handle HTTP concerns; services implement application behavior. The client folder is prepared for the future frontend; no frontend framework has been selected or scaffolded yet.
+Routes handle HTTP concerns; services implement application behavior. The Flutter client uses a feature-based structure and talks to the same API as other mobile or web clients.
 
 ---
 
@@ -69,6 +75,8 @@ Routes handle HTTP concerns; services implement application behavior. The client
   - **langchain-groq==0.1.9**
 
 - **BAAI/bge-base-en-v1.5**: English sentence-embedding model used for document indexing and query retrieval. Embeddings are normalized before storage and search.
+- **Flutter**: Mobile client with optional, user-triggered microphone recording.
+- **Groq Whisper** (`whisper-large-v3-turbo`): Transcribes voice messages before they enter the existing chat and safety flow.
 - **PyPDF2**: For reading and extracting content from mental health-related PDFs.
 - **fpdf2**: For exporting a conversation as a PDF.
 - **python-dotenv**: For loading local environment configuration.
@@ -130,7 +138,7 @@ The interactive API reference is available at [http://127.0.0.1:8000/docs](http:
 
 ### **API Endpoints**
 
-All endpoints use JSON except the PDF export endpoint.
+Chat and session endpoints use JSON, voice chat uses multipart form data, and PDF export returns a file.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -141,6 +149,7 @@ All endpoints use JSON except the PDF export endpoint.
 | `GET` | `/api/sessions/{session_id}` | Get a session and its messages |
 | `DELETE` | `/api/sessions/{session_id}` | Delete a session and its history |
 | `POST` | `/api/chat` | Send a message and receive a response |
+| `POST` | `/api/chat/audio` | Transcribe an audio message and receive a chat response |
 | `GET` | `/api/sessions/{session_id}/export` | Download the session as a PDF |
 
 Example request:
@@ -155,6 +164,26 @@ Content-Type: application/json
 ```
 
 `session_id` is optional: omitting it creates a session automatically. To explicitly create a session first, call `POST /api/sessions` and use the returned `session_id` in each chat request. Chat responses include the session ID, answer, retrieved source names/pages, and a `safety_notice` flag.
+
+Example voice request:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/chat/audio \
+  -F "audio=@recording.wav;type=audio/wav" \
+  -F "session_id=YOUR_SESSION_ID"
+```
+
+Omit `session_id` to start a new conversation.
+
+The audio endpoint accepts an `audio` multipart file and an optional `session_id`
+form field. It returns the same chat response plus `transcript`. The current
+Flutter client records mono WAV voice notes up to two minutes; the API accepts
+WAV, M4A/MP4, AAC, MP3, OGG, WebM, and FLAC uploads up to 20 MiB. Audio bytes
+are sent to Groq for transcription, are not written to the application's
+persistent storage, and are closed/discarded after the request. The transcript
+then uses the normal chat pipeline, including crisis-safety handling and
+document retrieval. Review the transcription provider's current privacy terms
+before deploying this feature.
 
 Sessions are held in server memory and are cleared when the API process restarts. Run one worker for this in-memory setup; multiple workers or replicas require a shared session store. Before exposing this service publicly, add authentication, request rate limiting, and secure persistent storage appropriate to your deployment.
 

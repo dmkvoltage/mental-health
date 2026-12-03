@@ -37,3 +37,4 @@ htmlcov/
 *.log
 skills/
 torch*
+firebase-credentials.json
