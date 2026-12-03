@@ -10,6 +10,7 @@ import '../../../app/app_theme.dart';
 import '../data/recording_storage/recording_storage.dart';
 import 'chat_controller.dart';
 import 'widgets/chat_message_bubble.dart';
+import 'widgets/chat_backdrop.dart';
 import '../domain/chat_message.dart';
 import '../../../shared/branding/mira_mark.dart';
 
@@ -178,129 +179,137 @@ class _ChatScreenState extends State<ChatScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = keyboardVisible || constraints.maxHeight < 420;
-          return Column(
-            children: [
-              if (!compact && messages.length == 1) const _ChatDisclaimer(),
-              if (controller.isRestoring)
-                const LinearProgressIndicator(minHeight: 2),
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 850),
-                        child: NotificationListener<UserScrollNotification>(
-                          onNotification: (notification) {
-                            if (notification.direction !=
-                                    ScrollDirection.forward &&
-                                notification.metrics.extentAfter < 80) {
-                              if (!_followLatest) {
-                                setState(() => _followLatest = true);
+      body: ChatBackdrop(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = keyboardVisible || constraints.maxHeight < 420;
+            return Column(
+              children: [
+                if (!compact && messages.length == 1) const _ChatDisclaimer(),
+                if (controller.isRestoring)
+                  const LinearProgressIndicator(minHeight: 2),
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 850),
+                          child: NotificationListener<UserScrollNotification>(
+                            onNotification: (notification) {
+                              if (notification.direction !=
+                                      ScrollDirection.forward &&
+                                  notification.metrics.extentAfter < 80) {
+                                if (!_followLatest) {
+                                  setState(() => _followLatest = true);
+                                }
+                              } else if (notification.direction ==
+                                  ScrollDirection.forward) {
+                                if (_followLatest) {
+                                  setState(() => _followLatest = false);
+                                }
                               }
-                            } else if (notification.direction ==
-                                ScrollDirection.forward) {
-                              if (_followLatest) {
-                                setState(() => _followLatest = false);
-                              }
-                            }
-                            return false;
-                          },
-                          child: ListView.builder(
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.manual,
-                            controller: _scrollController,
-                            padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
-                            itemCount:
-                                messages.length +
-                                (waiting ? 1 : 0) +
-                                (messages.length == 1 ? 1 : 0),
-                            itemBuilder: (context, index) {
-                              if (messages.length == 1 && index == 0) {
-                                return _ConversationStarter(
-                                  onPromptSelected: (prompt) =>
-                                      unawaited(controller.sendMessage(prompt)),
-                                );
-                              }
-
-                              final messageIndex =
-                                  index - (messages.length == 1 ? 1 : 0);
-                              if (messageIndex >= messages.length) {
-                                return _TypingIndicator(
-                                  isTranscribing:
-                                      _composerKey
-                                          .currentState
-                                          ?.isPreparingAudio ??
-                                      false,
-                                );
-                              }
-                              return ChatMessageBubble(
-                                key: ValueKey(
-                                  '${messages[messageIndex].role}-$index',
-                                ),
-                                message: messages[messageIndex],
-                                onReply:
-                                    controller.isSending ||
-                                        messages[messageIndex].id == null ||
-                                        messages[messageIndex].interrupted
-                                    ? null
-                                    : () => _replyTo(
-                                        controller,
-                                        messages[messageIndex],
-                                      ),
-                              );
+                              return false;
                             },
+                            child: ListView.builder(
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.manual,
+                              controller: _scrollController,
+                              padding: const EdgeInsets.fromLTRB(
+                                18,
+                                22,
+                                18,
+                                16,
+                              ),
+                              itemCount:
+                                  messages.length +
+                                  (waiting ? 1 : 0) +
+                                  (messages.length == 1 ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (messages.length == 1 && index == 0) {
+                                  return _ConversationStarter(
+                                    onPromptSelected: (prompt) => unawaited(
+                                      controller.sendMessage(prompt),
+                                    ),
+                                  );
+                                }
+
+                                final messageIndex =
+                                    index - (messages.length == 1 ? 1 : 0);
+                                if (messageIndex >= messages.length) {
+                                  return _TypingIndicator(
+                                    isTranscribing:
+                                        _composerKey
+                                            .currentState
+                                            ?.isPreparingAudio ??
+                                        false,
+                                  );
+                                }
+                                return ChatMessageBubble(
+                                  key: ValueKey(
+                                    '${messages[messageIndex].role}-$index',
+                                  ),
+                                  message: messages[messageIndex],
+                                  onReply:
+                                      controller.isSending ||
+                                          messages[messageIndex].id == null ||
+                                          messages[messageIndex].interrupted
+                                      ? null
+                                      : () => _replyTo(
+                                          controller,
+                                          messages[messageIndex],
+                                        ),
+                                );
+                              },
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              if (controller.memoryWarning != null)
-                _ChatError(
-                  message: controller.memoryWarning!,
-                  onRetry: () => unawaited(controller.retrySavingMemory()),
-                  retryLabel: 'Retry',
+                if (controller.memoryWarning != null)
+                  _ChatError(
+                    message: controller.memoryWarning!,
+                    onRetry: () => unawaited(controller.retrySavingMemory()),
+                    retryLabel: 'Retry',
+                  ),
+                if (controller.error != null)
+                  _ChatError(
+                    message: controller.error!,
+                    onRetry: () {
+                      _followLatest = true;
+                      _retry(controller);
+                    },
+                    retryLabel: _composerKey.currentState?.hasRecording == true
+                        ? 'Send again'
+                        : 'Retry',
+                  ),
+                if (controller.replyTarget != null)
+                  _ReplyPreview(
+                    quote: controller.replyTarget!,
+                    onCancel: controller.cancelReply,
+                    compact: compact,
+                  ),
+                IgnorePointer(
+                  ignoring: controller.isRestoring,
+                  child: _MessageComposer(
+                    key: _composerKey,
+                    compact: compact,
+                    controller: _textController,
+                    focusNode: _inputFocus,
+                    isSending: controller.isSending,
+                    onSend: _sendMessage,
+                    onStopResponse: controller.stopResponse,
+                    onDiscardVoice: controller.dismissVoiceError,
+                    onSendAudio: (bytes) =>
+                        controller.sendAudio(bytes, fileName: 'recording.wav'),
+                  ),
                 ),
-              if (controller.error != null)
-                _ChatError(
-                  message: controller.error!,
-                  onRetry: () {
-                    _followLatest = true;
-                    _retry(controller);
-                  },
-                  retryLabel: _composerKey.currentState?.hasRecording == true
-                      ? 'Send again'
-                      : 'Retry',
-                ),
-              if (controller.replyTarget != null)
-                _ReplyPreview(
-                  quote: controller.replyTarget!,
-                  onCancel: controller.cancelReply,
-                  compact: compact,
-                ),
-              IgnorePointer(
-                ignoring: controller.isRestoring,
-                child: _MessageComposer(
-                  key: _composerKey,
-                  compact: compact,
-                  controller: _textController,
-                  focusNode: _inputFocus,
-                  isSending: controller.isSending,
-                  onSend: _sendMessage,
-                  onStopResponse: controller.stopResponse,
-                  onDiscardVoice: controller.dismissVoiceError,
-                  onSendAudio: (bytes) =>
-                      controller.sendAudio(bytes, fileName: 'recording.wav'),
-                ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
