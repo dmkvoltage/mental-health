@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppTheme {
-  static const forest = Color(0xFF285B50);
-  static const deepForest = Color(0xFF183F38);
+  static const forest = Color(0xFF26734D);
+  static const deepForest = Color(0xFF173F32);
+  static const lime = Color(0xFFD9EDAA);
   static const sage = Color(0xFF9BBBAA);
-  static const mint = Color(0xFFE7F2EB);
-  static const paper = Color(0xFFF6F7F2);
+  static const mint = Color(0xFFEAF2E7);
+  static const paper = Color(0xFFFAF9F5);
   static const ink = Color(0xFF1D332E);
   static const mutedInk = Color(0xFF62736D);
   static const lavender = Color(0xFFF0EDF8);
@@ -14,6 +15,7 @@ abstract final class AppTheme {
 
   static final light = ThemeData(
     useMaterial3: true,
+    fontFamily: 'Lato',
     colorScheme: ColorScheme.fromSeed(
       seedColor: forest,
       primary: forest,
@@ -25,10 +27,10 @@ abstract final class AppTheme {
     textTheme: const TextTheme(
       headlineMedium: TextStyle(
         color: ink,
-        fontSize: 30,
+        fontSize: 36,
         fontWeight: FontWeight.w700,
         height: 1.12,
-        letterSpacing: -0.5,
+        letterSpacing: -1.2,
       ),
       headlineSmall: TextStyle(
         color: ink,

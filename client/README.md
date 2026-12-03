@@ -2,8 +2,10 @@
 
 A mobile-first mental wellbeing companion built with Flutter. The client uses a
 feature-based structure and connects to the FastAPI chat endpoint in `../server`.
-It offers a supportive chat interface, mood check-in, and simple breathing and
-grounding exercises. It does not provide diagnosis or replace professional care.
+It includes a three-step onboarding flow, a personalized Today dashboard, an
+education library, daily check-ins and a journal, guided breathing and grounding,
+and a Care area with professional support resources. Navigation adapts from a
+bottom bar on phones to a sidebar on desktop. It does not provide diagnosis or replace professional care.
 
 ## Run locally
 
@@ -88,3 +90,65 @@ assets/images/           Existing project artwork
 flutter analyze
 flutter test
 ```
+
+## Wellbeing experience
+
+- Onboarding saves an optional name and intentions. Choosing “Sleep better” puts
+  the sleep lesson first on Today. You can edit these choices in Your space.
+- Check-ins save a mood and optional reflection. My journal shows the latest
+  check-in for each day of the past week, a reflection history, and deletion.
+- Explore provides six lessons with search, topic filters, and saved bookmarks.
+  Source links open the original WHO or NHS resource.
+- The toolkit offers a one-minute breathing timer with pause/continue, a guided
+  five-senses exercise with skip/restart, gratitude writing, and sleep education.
+- Care explains how to seek support and opens Waspito as an external service.
+  There is no clinician booking, clinician messaging, or community backend.
+- Journal, onboarding, and bookmarks use device-local SharedPreferences. They are
+  not sent to the chat API and are not encrypted by MindCare. They are not synced
+  between devices. Clearing browser/app data can erase them; Your space includes
+  a confirmed local-data deletion action. AI text/voice use the existing API.
+
+## Design references and educational sources
+
+The visual direction uses the supplied Waspito references for familiar care
+navigation, alongside daily-practice and check-in patterns explored through
+[Headspace](https://www.headspace.com/app) and
+[Calm](https://support.calm.com/hc/en-us/articles/9699990936731-How-to-Use-Check-Ins-Mood-Sleep-Gratitude-Tracker).
+It uses an original green/cream palette, bundled Lato typography (SIL license in
+`assets/fonts/OFL.txt`), and original artwork. No provider logos, fabricated
+clinicians, availability claims, community counts, or testimonials are used.
+
+Lessons are written in original words with links to:
+
+- [WHO: Stress](https://www.who.int/news-room/questions-and-answers/item/stress)
+- [WHO: Doing What Matters in Times of Stress](https://www.who.int/publications/i/item/9789240003927)
+- [WHO: Mental health](https://www.who.int/news-room/fact-sheets/detail/mental-health-strengthening-our-response)
+- [NHS: Sleep](https://www.nhs.uk/every-mind-matters/mental-health-issues/sleep/)
+
+## Artwork provenance
+
+Both illustrations were generated using the built-in imagegen tool and encoded
+as WebP for the app (about 300 KB combined). Original PNGs remain in the imagegen
+output directory. Full prompts are saved in `assets/images/generation-prompts.txt`.
+Project assets:
+
+- `assets/images/mindcare-garden.webp`: editorial illustration of a Black woman
+  taking a mindful pause in a lush garden, cream daisies, warm sunlight, emerald,
+  mint, lime, cream and peach palette, flat cut-paper shapes with subtle grain;
+  landscape composition, no text, logo, watermark, or UI.
+- `assets/images/mindcare-connection.webp`: matching editorial illustration of two
+  Black adults having a supportive conversation in green armchairs in a warm,
+  plant-filled room; emerald, lime, cream and peach palette, flat cut-paper shapes
+  and subtle grain, landscape composition, no text, logo, watermark, or UI.
+
+## Validate
+
+```bash
+flutter analyze
+flutter test
+flutter build web --release --no-web-resources-cdn
+```
+
+The tests cover onboarding, persisted check-ins/reflections, local-data deletion,
+bookmarks, existing chat text/audio behavior, and navigation layouts at phone,
+tablet and desktop widths, including larger phone text.

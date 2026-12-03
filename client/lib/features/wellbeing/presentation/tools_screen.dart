@@ -1,223 +1,119 @@
 import 'package:flutter/material.dart';
-
 import '../../../app/app_theme.dart';
+import '../../../shared/widgets/wellness_ui.dart';
+import '../../journal/presentation/journal_screen.dart';
+import '../../learn/presentation/learn_screen.dart';
 import 'breathing_screen.dart';
 import 'grounding_screen.dart';
 
 class ToolsScreen extends StatelessWidget {
   const ToolsScreen({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppTheme.lavender,
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: const Icon(
-                      Icons.spa_rounded,
-                      color: AppTheme.forest,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Your wellbeing toolkit',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      Text(
-                        'Gentle practices, chosen by you',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.mutedInk,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 28),
-              Text(
-                'A little room\nto reset.',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Choose a simple exercise to pause, settle, and reconnect with '
-                'the present.',
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-              const SizedBox(height: 23),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: AppTheme.mint,
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.favorite_border_rounded,
-                      color: AppTheme.forest,
-                      size: 16,
-                    ),
-                    SizedBox(width: 7),
-                    Text(
-                      'Self-guided · Stop whenever you like',
-                      style: TextStyle(
-                        color: AppTheme.deepForest,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              _ToolCard(
-                icon: Icons.air_rounded,
-                title: 'Breathing space',
-                description: 'Follow a calm one-minute breathing rhythm.',
-                detail: '1 MIN · BREATHING',
-                color: AppTheme.mint,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const BreathingScreen(),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 13),
-              _ToolCard(
-                icon: Icons.center_focus_strong_outlined,
-                title: 'Grounding exercise',
-                description:
-                    'Notice the small details around you, one sense at a time.',
-                detail: '5 · 4 · 3 · 2 · 1',
-                color: AppTheme.lavender,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const GroundingScreen(),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: AppTheme.line),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.favorite_border, color: AppTheme.forest),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'You can stop any exercise at any time. Choose what feels '
-                        'comfortable for you.',
-                        style: TextStyle(
-                          color: AppTheme.mutedInk,
-                          height: 1.45,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Your wellbeing toolkit')),
+    body: WellnessPage(
+      children: [
+        const PageIntro(
+          eyebrow: 'A pause with a purpose',
+          title: 'Come back\nto this moment.',
+          description:
+              'Choose a gentle practice. No experience needed, and no pressure to get it right.',
+        ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(26),
+          child: const SizedBox(height: 180, child: WellnessArt()),
+        ),
+        const SizedBox(height: 24),
+        _tool(
+          context,
+          'Breathing space',
+          '1 MIN · A GENTLE RESET',
+          'Follow a slow, comfortable rhythm. Find a little space between one thought and the next.',
+          Icons.air_rounded,
+          AppTheme.mint,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const BreathingScreen()),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ToolCard extends StatelessWidget {
-  const _ToolCard({
-    required this.icon,
-    required this.title,
-    required this.description,
-    required this.detail,
-    required this.color,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String description;
-  final String detail;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(19),
-                ),
-                child: Icon(icon, color: AppTheme.forest, size: 27),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(
-                      detail,
-                      style: const TextStyle(
-                        color: AppTheme.forest,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      description,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-            ],
+        _tool(
+          context,
+          'Find your grounding',
+          '5 SENSES · AT YOUR PACE',
+          'Reconnect with the world around you, one small detail at a time.',
+          Icons.spa_outlined,
+          AppTheme.peach,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const GroundingScreen()),
           ),
         ),
+        _tool(
+          context,
+          'A gratitude moment',
+          'JOURNAL · REFLECTION',
+          'Notice one small thing that brought comfort, connection, or a little joy.',
+          Icons.wb_sunny_outlined,
+          const Color(0xFFF3EBCF),
+          () => openCheckIn(
+            context,
+            prompt: 'One small thing I’m grateful for today…',
+          ),
+        ),
+        _tool(
+          context,
+          'Wind down gently',
+          '3 MIN · SLEEP & REST',
+          'Learn a few small ways to make room for rest at the end of your day.',
+          Icons.nights_stay_outlined,
+          AppTheme.lavender,
+          () => openLesson(context, lessons[1]),
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'Choose a pace that feels comfortable. Breathe naturally if following a rhythm feels uncomfortable, and stop any practice whenever you need to.',
+          style: TextStyle(color: AppTheme.mutedInk, fontSize: 13, height: 1.6),
+        ),
+      ],
+    ),
+  );
+  Widget _tool(
+    BuildContext context,
+    String title,
+    String label,
+    String description,
+    IconData icon,
+    Color color,
+    VoidCallback onTap,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: SurfaceCard(
+      color: color,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(icon, size: 35, color: AppTheme.forest),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Eyebrow(label),
+                const SizedBox(height: 8),
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 7),
+                Text(description),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Icon(
+            Icons.arrow_forward_rounded,
+            size: 20,
+            color: AppTheme.forest,
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

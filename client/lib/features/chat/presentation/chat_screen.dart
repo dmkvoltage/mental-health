@@ -57,7 +57,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (messages.length != _lastMessageCount) {
       _lastMessageCount = messages.length;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scrollController.hasClients) {
+        if (_scrollController.hasClients && messages.length > 1) {
           _scrollController.animateTo(
             _scrollController.position.maxScrollExtent,
             duration: const Duration(milliseconds: 280),
@@ -87,19 +87,25 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
             const SizedBox(width: 11),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('A space to talk'),
-                Text(
-                  'Supportive mental wellbeing',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    color: AppTheme.mutedInk,
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'A space to talk',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                  Text(
+                    'MindCare · AI companion',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      color: AppTheme.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -229,12 +235,12 @@ class _ConversationStarter extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'You can start small.',
-            style: Theme.of(context).textTheme.titleMedium,
+            'Your thoughts can land here.',
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 4),
           Text(
-            'Choose a prompt, or write what feels right for you.',
+            'A question, a difficult day, or something you can’t quite name. Start with what feels right.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 12),
