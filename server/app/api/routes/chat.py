@@ -1,7 +1,12 @@
 import asyncio
+import json
+import logging
+from collections.abc import AsyncIterator
+from contextlib import aclosing
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
 
 from app.api.dependencies import (
     get_audio_transcription_service,
@@ -84,16 +89,55 @@ async def send_message(
     )
 
 
+def _stream_response(
+    chat_service: ChatService,
+    session: ChatSession,
+    message: str,
+    *,
+    transcript: str | None = None,
+) -> StreamingResponse:
+    async def events() -> AsyncIterator[str]:
+        try:
+            async with aclosing(
+                chat_service.stream_reply(session, message, transcript=transcript)
+            ) as stream:
+                async for event in stream:
+                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except ChatGenerationError as error:
+            yield f"data: {json.dumps({'type': 'error', 'message': str(error)})}\n\n"
+        except Exception:
+            # Do not log request text or retrieved document contents.
+            logging.getLogger(__name__).error("Chat stream failed unexpectedly")
+            yield 'data: {"type":"error","message":"The response was interrupted. Please try again."}\n\n'
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/stream")
+async def stream_message(
+    payload: ChatRequest,
+    chat_service: ChatService = Depends(get_chat_service),
+    session_service: SessionService = Depends(get_session_service),
+) -> StreamingResponse:
+    session = _resolve_session(payload.session_id, session_service)
+    return _stream_response(chat_service, session, payload.message)
+
+
 @router.post("/audio", response_model=AudioChatResponse)
 async def send_audio_message(
     audio: UploadFile = File(...),
     session_id: UUID | None = Form(default=None),
+    stream: bool = Form(default=False),
     chat_service: ChatService = Depends(get_chat_service),
     session_service: SessionService = Depends(get_session_service),
     transcription_service: AudioTranscriptionService = Depends(
         get_audio_transcription_service
     ),
-) -> AudioChatResponse:
+) -> AudioChatResponse | StreamingResponse:
     session = (
         session_service.get(session_id)
         if session_id is not None
@@ -159,6 +203,8 @@ async def send_audio_message(
 
     if session is None:
         session = session_service.create()
+    if stream:
+        return _stream_response(chat_service, session, transcript, transcript=transcript)
     result = await _reply(chat_service, session, transcript)
     return AudioChatResponse(
         session_id=session.session_id,

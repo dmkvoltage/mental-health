@@ -1,4 +1,6 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import aclosing
 from typing import Any
 
 from groq import APIError
@@ -13,7 +15,9 @@ logger = logging.getLogger(__name__)
 class ChatGenerationError(RuntimeError):
     """The upstream chat provider could not generate a reply."""
 
-SYSTEM_PROMPT = """You are a specialized mental health assistant focused exclusively on mental health topics.
+
+SYSTEM_PROMPT = """You are Mira, MindCare’s AI mental wellbeing companion. Be warm, clear, and honest about being AI.
+You are a specialized mental health assistant focused exclusively on mental health topics.
 Provide empathetic, concise, evidence-based information from the supplied context.
 If the context does not contain relevant information, say so and explain that you can only discuss mental health topics.
 Do not diagnose, prescribe medication, or claim to be a licensed professional.
@@ -103,18 +107,51 @@ Answer:""",
                 {"question": question, "chat_history": chat_history}
             )
         except APIError as error:
-            # Log configuration diagnostics without logging messages or context.
-            logger.warning(
-                "Groq chat failed for model %s: %s (status %s). "
-                "For model/access errors, check GROQ_MODEL and Groq permissions.",
-                self._model_name,
-                type(error).__name__,
-                getattr(error, "status_code", None),
-            )
-            raise ChatGenerationError(
-                "The chat service is temporarily unavailable. Please try again shortly."
-            ) from error
+            raise self._generation_error(error) from error
         return str(result["answer"]), self._extract_sources(result)
+
+    async def stream_answer(
+        self, question: str, chat_history: list[tuple[str, str]]
+    ) -> AsyncIterator[str | list[SourceReference]]:
+        """Stream only the final answer, never query-rewrite or reasoning tokens."""
+        try:
+            history_text = "\n".join(
+                f"Human: {human}\nAssistant: {assistant}"
+                for human, assistant in chat_history
+            )
+            query = question
+            if chat_history:
+                query = await self._chain.question_generator.apredict(
+                    question=question, chat_history=history_text
+                )
+            documents = await self._chain.retriever.ainvoke(query)
+            answer_chain = self._chain.combine_docs_chain.llm_chain
+            prompt = answer_chain.prompt.format_prompt(
+                context="\n\n".join(document.page_content for document in documents),
+                question=query,
+                chat_history=history_text,
+            )
+            async with aclosing(
+                answer_chain.llm.astream(prompt.to_messages())
+            ) as chunks:
+                async for chunk in chunks:
+                    if isinstance(chunk.content, str) and chunk.content:
+                        yield chunk.content
+            yield self._extract_sources({"source_documents": documents})
+        except APIError as error:
+            raise self._generation_error(error) from error
+
+    def _generation_error(self, error: APIError) -> ChatGenerationError:
+        logger.warning(
+            "Groq chat failed for model %s: %s (status %s). "
+            "For model/access errors, check GROQ_MODEL and Groq permissions.",
+            self._model_name,
+            type(error).__name__,
+            getattr(error, "status_code", None),
+        )
+        return ChatGenerationError(
+            "Mira is temporarily unavailable. Please try again shortly."
+        )
 
     @staticmethod
     def _extract_sources(result: dict[str, Any]) -> list[SourceReference]:
