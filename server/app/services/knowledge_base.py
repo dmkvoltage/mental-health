@@ -47,7 +47,9 @@ class KnowledgeBase:
         vectorstore = Chroma(
             persist_directory=str(settings.vector_db_dir),
             embedding_function=embeddings,
-            client_settings=ChromaSettings(anonymized_telemetry=False),
+            client_settings=ChromaSettings(
+                is_persistent=True, anonymized_telemetry=False
+            ),
         )
         if not vectorstore.get(include=["metadatas"])["ids"]:
             raise RuntimeError(

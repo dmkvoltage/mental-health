@@ -4,6 +4,29 @@ from fastapi.testclient import TestClient
 from app import main as app_module
 from app.core.safety import contains_sensitive_topics
 from app.models.chat import SourceReference
+from app.services.audio_transcription_service import TranscriptionError
+
+
+class StubAudioTranscriptionService:
+    def __init__(self) -> None:
+        self.transcript = "I have been feeling overwhelmed."
+        self.fail_transcription = False
+        self.calls: list[tuple[bytes, str, str]] = []
+
+    def transcribe(
+        self,
+        audio: bytes,
+        *,
+        filename: str,
+        content_type: str,
+    ) -> str:
+        self.calls.append((audio, filename, content_type))
+        if self.fail_transcription:
+            raise TranscriptionError("Audio transcription failed.")
+        return self.transcript
+
+    def close(self) -> None:
+        pass
 
 
 class StubKnowledgeBase:
@@ -22,11 +45,17 @@ class StubKnowledgeBase:
 @pytest.fixture
 def api_client(monkeypatch: pytest.MonkeyPatch):
     knowledge_base = StubKnowledgeBase()
+    transcription_service = StubAudioTranscriptionService()
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     monkeypatch.setattr(
         app_module,
         "build_knowledge_base",
         lambda _: knowledge_base,
+    )
+    monkeypatch.setattr(
+        app_module,
+        "build_audio_transcription_service",
+        lambda _: transcription_service,
     )
 
     with TestClient(app_module.app) as client:
@@ -97,3 +126,102 @@ def test_chat_rejects_blank_messages_and_unknown_sessions(api_client) -> None:
         ).status_code
         == 404
     )
+
+
+def test_audio_chat_transcribes_and_uses_the_existing_session_flow(api_client) -> None:
+    client, knowledge_base = api_client
+    transcription_service = client.app.state.audio_transcription_service
+
+    response = client.post(
+        "/api/chat/audio",
+        files={"audio": ("voice.wav", b"wav audio bytes", "audio/wav")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["transcript"] == "I have been feeling overwhelmed."
+    assert response.json()["sources"] == [{"source": "guide.pdf", "page": 2}]
+    assert transcription_service.calls == [
+        (b"wav audio bytes", "recording.wav", "audio/wav")
+    ]
+    assert knowledge_base.calls[0][0] == "I have been feeling overwhelmed."
+
+    session_id = response.json()["session_id"]
+    history = client.get(f"/api/sessions/{session_id}").json()
+    assert history["messages"][0]["content"] == "I have been feeling overwhelmed."
+
+
+def test_audio_chat_preserves_crisis_safety_and_rejects_invalid_audio(api_client):
+    client, knowledge_base = api_client
+    transcription_service = client.app.state.audio_transcription_service
+    transcription_service.transcript = "I want to kill myself"
+
+    crisis = client.post(
+        "/api/chat/audio",
+        files={"audio": ("voice.wav", b"wav audio bytes", "audio/wav")},
+    )
+    assert crisis.status_code == 200
+    assert crisis.json()["safety_notice"] is True
+    assert knowledge_base.calls == []
+
+    unsupported = client.post(
+        "/api/chat/audio",
+        files={"audio": ("voice.txt", b"not audio", "text/plain")},
+    )
+    assert unsupported.status_code == 415
+
+    empty = client.post(
+        "/api/chat/audio",
+        files={"audio": ("empty.wav", b"", "audio/wav")},
+    )
+    assert empty.status_code == 422
+
+    transcription_service.transcript = "   "
+    sessions_before = client.get("/api/sessions").json()
+    no_speech = client.post(
+        "/api/chat/audio",
+        files={"audio": ("silent.wav", b"wav audio bytes", "audio/wav")},
+    )
+    assert no_speech.status_code == 422
+    assert client.get("/api/sessions").json() == sessions_before
+
+
+def test_audio_chat_rejects_oversized_recordings(api_client, monkeypatch) -> None:
+    from app.api.routes import chat as chat_route
+
+    client, _ = api_client
+    monkeypatch.setattr(chat_route, "MAX_AUDIO_FILE_BYTES", 4)
+
+    response = client.post(
+        "/api/chat/audio",
+        files={"audio": ("voice.wav", b"too large", "audio/wav")},
+    )
+
+    assert response.status_code == 413
+
+
+def test_audio_chat_does_not_transcribe_unknown_session(api_client) -> None:
+    client, _ = api_client
+    transcription_service = client.app.state.audio_transcription_service
+
+    response = client.post(
+        "/api/chat/audio",
+        data={"session_id": "00000000-0000-0000-0000-000000000001"},
+        files={"audio": ("voice.wav", b"wav audio bytes", "audio/wav")},
+    )
+
+    assert response.status_code == 404
+    assert transcription_service.calls == []
+
+
+def test_audio_chat_reports_transcription_provider_failure(api_client) -> None:
+    client, _ = api_client
+    transcription_service = client.app.state.audio_transcription_service
+    transcription_service.fail_transcription = True
+
+    response = client.post(
+        "/api/chat/audio",
+        files={"audio": ("voice.wav", b"wav audio bytes", "audio/wav")},
+    )
+
+    assert response.status_code == 502
+    assert "temporarily unavailable" in response.json()["detail"]

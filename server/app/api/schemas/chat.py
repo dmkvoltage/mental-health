@@ -27,3 +27,7 @@ class ChatResponse(BaseModel):
     response: str
     sources: list[SourceDocument]
     safety_notice: bool
+
+
+class AudioChatResponse(ChatResponse):
+    transcript: str = Field(min_length=1, max_length=MAX_MESSAGE_LENGTH)

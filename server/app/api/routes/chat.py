@@ -1,11 +1,61 @@
-from fastapi import APIRouter, Depends, HTTPException
+import asyncio
+from uuid import UUID
 
-from app.api.dependencies import get_chat_service, get_session_service
-from app.api.schemas.chat import ChatRequest, ChatResponse, SourceDocument
-from app.services.chat_service import ChatService
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+
+from app.api.dependencies import (
+    get_audio_transcription_service,
+    get_chat_service,
+    get_session_service,
+)
+from app.api.schemas.chat import (
+    MAX_MESSAGE_LENGTH,
+    AudioChatResponse,
+    ChatRequest,
+    ChatResponse,
+    SourceDocument,
+)
+from app.models.chat import ChatSession
+from app.services.audio_transcription_service import (
+    AudioTranscriptionService,
+    TranscriptionError,
+)
+from app.services.chat_service import ChatResult, ChatService
 from app.services.session_service import SessionService
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
+MAX_AUDIO_FILE_BYTES = 20 * 1024 * 1024
+AUDIO_CONTENT_TYPES = {
+    "aac": "audio/aac",
+    "flac": "audio/flac",
+    "m4a": "audio/mp4",
+    "mp3": "audio/mpeg",
+    "mp4": "audio/mp4",
+    "mpeg": "audio/mpeg",
+    "mpga": "audio/mpeg",
+    "ogg": "audio/ogg",
+    "wav": "audio/wav",
+    "webm": "audio/webm",
+}
+
+
+def _resolve_session(
+    session_id: UUID | None, session_service: SessionService
+) -> ChatSession:
+    if session_id is None:
+        return session_service.create()
+
+    session = session_service.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Chat session not found.")
+    return session
+
+
+def _source_documents(result: ChatResult) -> list[SourceDocument]:
+    return [
+        SourceDocument(source=source.source, page=source.page)
+        for source in result.sources
+    ]
 
 
 @router.post("", response_model=ChatResponse)
@@ -14,20 +64,96 @@ async def send_message(
     chat_service: ChatService = Depends(get_chat_service),
     session_service: SessionService = Depends(get_session_service),
 ) -> ChatResponse:
-    if payload.session_id is None:
-        session = session_service.create()
-    else:
-        session = session_service.get(payload.session_id)
-        if session is None:
-            raise HTTPException(status_code=404, detail="Chat session not found.")
-
+    session = _resolve_session(payload.session_id, session_service)
     result = await chat_service.reply(session, payload.message)
     return ChatResponse(
         session_id=session.session_id,
         response=result.response,
-        sources=[
-            SourceDocument(source=source.source, page=source.page)
-            for source in result.sources
-        ],
+        sources=_source_documents(result),
         safety_notice=result.safety_notice,
+    )
+
+
+@router.post("/audio", response_model=AudioChatResponse)
+async def send_audio_message(
+    audio: UploadFile = File(...),
+    session_id: UUID | None = Form(default=None),
+    chat_service: ChatService = Depends(get_chat_service),
+    session_service: SessionService = Depends(get_session_service),
+    transcription_service: AudioTranscriptionService = Depends(
+        get_audio_transcription_service
+    ),
+) -> AudioChatResponse:
+    session = (
+        session_service.get(session_id)
+        if session_id is not None
+        else None
+    )
+    if session_id is not None and session is None:
+        await audio.close()
+        raise HTTPException(status_code=404, detail="Chat session not found.")
+
+    filename = audio.filename or ""
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    content_type = AUDIO_CONTENT_TYPES.get(extension)
+    if content_type is None:
+        await audio.close()
+        raise HTTPException(
+            status_code=415,
+            detail="Unsupported audio format. Use WAV, M4A, MP3, OGG, or WebM.",
+        )
+    if audio.size is not None and audio.size > MAX_AUDIO_FILE_BYTES:
+        await audio.close()
+        raise HTTPException(
+            status_code=413, detail="Audio recordings must be 20 MB or smaller."
+        )
+
+    try:
+        audio_bytes = await audio.read(MAX_AUDIO_FILE_BYTES + 1)
+    finally:
+        await audio.close()
+
+    if not audio_bytes:
+        raise HTTPException(status_code=422, detail="The audio recording is empty.")
+    if len(audio_bytes) > MAX_AUDIO_FILE_BYTES:
+        raise HTTPException(
+            status_code=413, detail="Audio recordings must be 20 MB or smaller."
+        )
+
+    try:
+        transcript = await asyncio.to_thread(
+            transcription_service.transcribe,
+            audio_bytes,
+            filename=f"recording.{extension}",
+            content_type=content_type,
+        )
+    except TranscriptionError as error:
+        raise HTTPException(
+            status_code=502,
+            detail="Audio transcription is temporarily unavailable. Please try again.",
+        ) from error
+    finally:
+        del audio_bytes
+
+    transcript = transcript.strip()
+    if not transcript:
+        raise HTTPException(
+            status_code=422,
+            detail="No speech was detected. Try recording your message again.",
+        )
+    if len(transcript) > MAX_MESSAGE_LENGTH:
+        raise HTTPException(
+            status_code=422,
+            detail="The transcript is too long. Please record a shorter message.",
+        )
+
+    if session is None:
+        session = session_service.create()
+    result = await chat_service.reply(session, transcript)
+    return AudioChatResponse(
+        session_id=session.session_id,
+        response=result.response,
+        sources=_source_documents(result),
+        safety_notice=result.safety_notice,
+        transcript=transcript,
     )

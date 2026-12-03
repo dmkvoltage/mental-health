@@ -1,8 +1,11 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from langchain.schema import Document
 
+from scripts import build_vector_store as builder
 from scripts.build_vector_store import load_pdf_documents, synchronize_vector_store
 
 
@@ -104,3 +107,43 @@ def test_pdf_without_extractable_text_is_skipped_for_ocr(
         "readable.pdf"
     ]
     assert skipped_sources == {"scanned.pdf"}
+
+
+def test_builder_persists_chunks_for_another_process(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeEmbeddings:
+        def embed_documents(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0, 0.0, 0.0] for _ in texts]
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "guide.pdf").touch()
+    monkeypatch.setattr(builder, "create_embeddings", lambda **kwargs: FakeEmbeddings())
+    monkeypatch.setattr(
+        builder,
+        "load_pdf_documents",
+        lambda directory: ([_chunk("Persisted document text.")], set()),
+    )
+    vector_db_dir = tmp_path / "vectors"
+
+    builder.build_vector_store(data_dir, vector_db_dir)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from chromadb import PersistentClient; "
+            "from chromadb.config import Settings; "
+            "client = PersistentClient(path=sys.argv[1], "
+            "settings=Settings(anonymized_telemetry=False)); "
+            "records = client.get_collection('langchain').get(); "
+            "assert records['documents'] == ['Persisted document text.']",
+            str(vector_db_dir),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

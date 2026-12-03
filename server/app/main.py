@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import chat, health, sessions
 from app.core.config import Settings, get_settings
+from app.services.audio_transcription_service import AudioTranscriptionService
 from app.services.chat_service import ChatService
 from app.services.knowledge_base import KnowledgeBase
 from app.services.session_service import SessionService
@@ -13,6 +14,12 @@ from app.services.session_service import SessionService
 
 def build_knowledge_base(settings: Settings) -> KnowledgeBase:
     return KnowledgeBase.load(settings)
+
+
+def build_audio_transcription_service(settings: Settings) -> AudioTranscriptionService:
+    if settings.groq_api_key is None:
+        raise RuntimeError("GROQ_API_KEY is required for audio transcription.")
+    return AudioTranscriptionService(settings.groq_api_key)
 
 
 def create_app() -> FastAPI:
@@ -26,9 +33,14 @@ def create_app() -> FastAPI:
                 "GROQ_API_KEY is required. Add it to the environment or the .env file."
             )
         knowledge_base = build_knowledge_base(settings)
+        transcription_service = build_audio_transcription_service(settings)
         application.state.session_service = SessionService()
         application.state.chat_service = ChatService(knowledge_base)
-        yield
+        application.state.audio_transcription_service = transcription_service
+        try:
+            yield
+        finally:
+            transcription_service.close()
 
     application = FastAPI(
         title="Mental Health Chatbot API",

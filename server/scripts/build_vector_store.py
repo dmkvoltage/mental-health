@@ -133,7 +133,9 @@ def build_vector_store(data_dir: Path, vector_db_dir: Path) -> None:
     vector_store = Chroma(
         embedding_function=embeddings,
         persist_directory=str(vector_db_dir),
-        client_settings=ChromaSettings(anonymized_telemetry=False),
+        client_settings=ChromaSettings(
+            is_persistent=True, anonymized_telemetry=False
+        ),
     )
     unchanged, added, removed = synchronize_vector_store(
         vector_store,
