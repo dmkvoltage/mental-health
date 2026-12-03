@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../features/chat/domain/chat_repository.dart';
 import '../core/state/wellbeing_store.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
+import '../features/startup/presentation/startup_screen.dart';
 import 'app_theme.dart';
 import 'home_shell.dart';
 
@@ -11,11 +12,13 @@ class MindCareApp extends StatelessWidget {
   const MindCareApp({
     required this.chatRepository,
     required this.wellbeingStore,
+    this.showStartup = true,
     super.key,
   });
 
   final ChatRepository chatRepository;
   final WellbeingStore wellbeingStore;
+  final bool showStartup;
 
   @override
   Widget build(BuildContext context) {
@@ -43,9 +46,12 @@ class MindCareApp extends StatelessWidget {
             );
           },
         ),
-        home: Consumer<WellbeingStore>(
-          builder: (_, store, child) =>
-              store.onboarded ? const HomeShell() : const OnboardingScreen(),
+        home: StartupGate(
+          enabled: showStartup,
+          child: Consumer<WellbeingStore>(
+            builder: (_, store, child) =>
+                store.onboarded ? const HomeShell() : const OnboardingScreen(),
+          ),
         ),
       ),
     );

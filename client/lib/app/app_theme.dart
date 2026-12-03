@@ -4,7 +4,7 @@ abstract final class AppTheme {
   static const forest = Color(0xFF25882E);
   static const green = Color(0xFF2DAA35);
   static const leaf = Color(0xFF24842E);
-  static const deepForest = Color(0xFF173F32);
+  static const deepForest = Color(0xFF285B30);
   static const lime = Color(0xFFD9EFC0);
   static const sage = Color(0xFF9BBBAA);
   static const mint = Color(0xFFEFF8E9);

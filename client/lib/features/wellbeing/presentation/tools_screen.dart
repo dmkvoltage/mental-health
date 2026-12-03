@@ -5,6 +5,7 @@ import '../../journal/presentation/journal_screen.dart';
 import '../../learn/presentation/learn_screen.dart';
 import 'breathing_screen.dart';
 import 'grounding_screen.dart';
+import '../../calendar/presentation/awareness_calendar_screen.dart';
 
 class ToolsScreen extends StatelessWidget {
   const ToolsScreen({super.key});
@@ -24,6 +25,20 @@ class ToolsScreen extends StatelessWidget {
           child: const SizedBox(height: 180, child: WellnessArt()),
         ),
         const SizedBox(height: 24),
+        _tool(
+          context,
+          'Awareness calendar',
+          'DATES THAT MATTER · ALL YEAR',
+          'Explore mental health and wellbeing dates for everyone, with focus filters and verified sources.',
+          Icons.calendar_month_outlined,
+          AppTheme.mint,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const AwarenessCalendarScreen(),
+            ),
+          ),
+        ),
         _tool(
           context,
           'Breathing space',

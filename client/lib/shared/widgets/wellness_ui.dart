@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../app/app_theme.dart';
+import '../branding/brain_mark.dart';
 
 const moodNames = ['Struggling', 'Low', 'Okay', 'Good', 'Great'];
 const moodIcons = [
@@ -152,10 +153,13 @@ class BrandMark extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: AppTheme.green,
+      color: AppTheme.mint,
       borderRadius: BorderRadius.circular(size * .35),
     ),
-    child: Icon(Icons.spa_rounded, color: AppTheme.lime, size: size * .58),
+    child: Padding(
+      padding: EdgeInsets.all(size * .04),
+      child: BrainMark(size: size * .92),
+    ),
   );
 }
 

@@ -286,13 +286,13 @@ class HomeScreen extends StatelessWidget {
         ),
         const SizedBox(height: 28),
         SurfaceCard(
-          color: AppTheme.deepForest,
+          color: AppTheme.mint,
           onTap: onOpenCare,
           child: Row(
             children: [
               const Icon(
                 Icons.volunteer_activism_outlined,
-                color: AppTheme.lime,
+                color: AppTheme.forest,
                 size: 32,
               ),
               const SizedBox(width: 18),
@@ -303,7 +303,7 @@ class HomeScreen extends StatelessWidget {
                     const Text(
                       'You don’t have to do this alone.',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppTheme.ink,
                         fontWeight: FontWeight.w700,
                         fontSize: 19,
                       ),
@@ -311,17 +311,14 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(height: 7),
                     Text(
                       'Find your next step toward human support.',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: .8),
-                        height: 1.5,
-                      ),
+                      style: TextStyle(color: AppTheme.mutedInk, height: 1.5),
                     ),
                   ],
                 ),
               ),
               const Icon(
                 Icons.arrow_forward_rounded,
-                color: AppTheme.lime,
+                color: AppTheme.forest,
                 size: 20,
               ),
             ],

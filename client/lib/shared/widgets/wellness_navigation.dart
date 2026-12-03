@@ -58,8 +58,8 @@ class WellnessNavigation extends StatelessWidget {
                         ],
                       ),
                       child: SizedBox(
-                        width: 68,
-                        height: 68,
+                        width: 60,
+                        height: 60,
                         child: IconButton.filled(
                           tooltip: 'Open quick tools',
                           onPressed: onTools,
@@ -151,8 +151,8 @@ class _ToolsGlyph extends StatelessWidget {
   const _ToolsGlyph();
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 28,
-    height: 28,
+    width: 25,
+    height: 25,
     child: Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: List.generate(
@@ -162,8 +162,8 @@ class _ToolsGlyph extends StatelessWidget {
           children: List.generate(
             2,
             (_) => Container(
-              width: 11,
-              height: 11,
+              width: 10,
+              height: 10,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white, width: 1.8),

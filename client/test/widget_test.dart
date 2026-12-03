@@ -53,7 +53,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final store = await _store(onboarded: false);
     await tester.pumpWidget(
-      MindCareApp(chatRepository: _Repository(), wellbeingStore: store),
+      MindCareApp(
+        showStartup: false,
+        chatRepository: _Repository(),
+        wellbeingStore: store,
+      ),
     );
     expect(find.text('A softer space\nfor your mind.'), findsOneWidget);
     await tester.ensureVisible(find.text('I’ll explore on my own'));
@@ -79,7 +83,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final store = await _store();
     await tester.pumpWidget(
-      MindCareApp(chatRepository: _Repository(), wellbeingStore: store),
+      MindCareApp(
+        showStartup: false,
+        chatRepository: _Repository(),
+        wellbeingStore: store,
+      ),
     );
     await tester.tap(find.text('My journal'));
     await tester.pumpAndSettle();
@@ -116,7 +124,11 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final store = await _store();
     await tester.pumpWidget(
-      MindCareApp(chatRepository: _Repository(), wellbeingStore: store),
+      MindCareApp(
+        showStartup: false,
+        chatRepository: _Repository(),
+        wellbeingStore: store,
+      ),
     );
     for (final label in ['Explore', 'My journal', 'Care', 'Today']) {
       await tester.tap(find.text(label).last);
@@ -133,7 +145,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final store = await _store();
     await tester.pumpWidget(
-      MindCareApp(chatRepository: _Repository(), wellbeingStore: store),
+      MindCareApp(
+        showStartup: false,
+        chatRepository: _Repository(),
+        wellbeingStore: store,
+      ),
     );
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
@@ -173,6 +189,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MindCareApp(
+        showStartup: false,
         chatRepository: _Repository(),
         wellbeingStore: await _store(),
       ),
@@ -201,7 +218,11 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final store = await _store();
       await tester.pumpWidget(
-        MindCareApp(chatRepository: _Repository(), wellbeingStore: store),
+        MindCareApp(
+          showStartup: false,
+          chatRepository: _Repository(),
+          wellbeingStore: store,
+        ),
       );
       await tester.pumpAndSettle();
       // Layout exceptions are reported by the test binding below.

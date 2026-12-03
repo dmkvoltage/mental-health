@@ -13,6 +13,7 @@ import '../shared/widgets/app_header.dart';
 import '../shared/widgets/wellness_navigation.dart';
 import '../features/wellbeing/presentation/breathing_screen.dart';
 import '../features/wellbeing/presentation/grounding_screen.dart';
+import '../features/calendar/presentation/awareness_calendar_screen.dart';
 import 'app_theme.dart';
 
 class HomeShell extends StatefulWidget {
@@ -267,6 +268,43 @@ class _HomeShellState extends State<HomeShell> {
               const SizedBox(height: 8),
               const Text('Choose one small step. We’ll meet you there.'),
               const SizedBox(height: 22),
+              SurfaceCard(
+                color: AppTheme.mint,
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AwarenessCalendarScreen(),
+                    ),
+                  );
+                },
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_month_outlined,
+                      color: AppTheme.forest,
+                      size: 28,
+                    ),
+                    SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Awareness calendar',
+                        style: TextStyle(
+                          color: AppTheme.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      color: AppTheme.forest,
+                      size: 18,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
               LayoutBuilder(
                 builder: (context, bounds) {
                   final columns = bounds.maxWidth > 500 ? 3 : 2;

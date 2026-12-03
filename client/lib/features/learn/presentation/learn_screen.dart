@@ -244,7 +244,7 @@ class _LearnScreenState extends State<LearnScreen> {
         ),
         const SizedBox(height: 26),
         SurfaceCard(
-          color: AppTheme.deepForest,
+          color: AppTheme.mint,
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(builder: (_) => const ToolsScreen()),
@@ -253,7 +253,7 @@ class _LearnScreenState extends State<LearnScreen> {
             children: [
               Icon(
                 Icons.self_improvement_rounded,
-                color: AppTheme.lime,
+                color: AppTheme.forest,
                 size: 42,
               ),
               SizedBox(width: 18),
@@ -261,12 +261,12 @@ class _LearnScreenState extends State<LearnScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Eyebrow('Your wellbeing toolkit', color: AppTheme.lime),
+                    Eyebrow('Your wellbeing toolkit', color: AppTheme.forest),
                     SizedBox(height: 8),
                     Text(
                       'Less scrolling. More grounding.',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppTheme.ink,
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),
@@ -274,12 +274,12 @@ class _LearnScreenState extends State<LearnScreen> {
                     SizedBox(height: 6),
                     Text(
                       'Breathing, grounding & mindful pauses',
-                      style: TextStyle(color: Color(0xFFDAE6D9)),
+                      style: TextStyle(color: AppTheme.mutedInk),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.arrow_forward_rounded, color: Colors.white),
+              Icon(Icons.arrow_forward_rounded, color: AppTheme.forest),
             ],
           ),
         ),
