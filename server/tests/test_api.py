@@ -225,3 +225,37 @@ def test_audio_chat_reports_transcription_provider_failure(api_client) -> None:
 
     assert response.status_code == 502
     assert "temporarily unavailable" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("audio_request", [False, True])
+def test_chat_provider_failure_returns_503_and_does_not_duplicate_history(
+    api_client, monkeypatch: pytest.MonkeyPatch, audio_request: bool,
+) -> None:
+    from app.services.knowledge_base import ChatGenerationError
+
+    client, knowledge_base = api_client
+    session_id = client.post("/api/sessions").json()["session_id"]
+    original_answer = knowledge_base.answer
+
+    def fail_answer(*args):
+        raise ChatGenerationError("The chat service is temporarily unavailable. Please try again shortly.")
+
+    monkeypatch.setattr(knowledge_base, "answer", fail_answer)
+    if audio_request:
+        response = client.post(
+            "/api/chat/audio", data={"session_id": session_id},
+            files={"audio": ("voice.wav", b"audio bytes", "audio/wav")},
+        )
+    else:
+        response = client.post("/api/chat", json={"session_id": session_id, "message": "What is stress?"})
+    assert response.status_code == 503
+    assert "temporarily unavailable" in response.json()["detail"]
+    history = client.get(f"/api/sessions/{session_id}").json()
+    assert history["messages"] == []
+
+    monkeypatch.setattr(knowledge_base, "answer", original_answer)
+    retry = client.post("/api/chat", json={"session_id": session_id, "message": "What is stress?"})
+    assert retry.status_code == 200
+    history = client.get(f"/api/sessions/{session_id}").json()
+    assert len(history["messages"]) == 2
+    assert knowledge_base.calls[-1][1] == []

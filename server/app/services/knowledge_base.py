@@ -1,11 +1,17 @@
-import os
+import logging
 from typing import Any
 
-from app.core.config import Settings
+from groq import APIError
+
+from app.core.config import DEFAULT_GROQ_MODEL, Settings
 from app.core.embeddings import create_embeddings
 from app.models.chat import SourceReference
 
-MODEL_NAME = "llama-3.3-70b-versatile"
+logger = logging.getLogger(__name__)
+
+
+class ChatGenerationError(RuntimeError):
+    """The upstream chat provider could not generate a reply."""
 
 SYSTEM_PROMPT = """You are a specialized mental health assistant focused exclusively on mental health topics.
 Provide empathetic, concise, evidence-based information from the supplied context.
@@ -19,8 +25,9 @@ Do not provide generic advice unsupported by the context."""
 
 
 class KnowledgeBase:
-    def __init__(self, chain: Any) -> None:
+    def __init__(self, chain: Any, *, model_name: str = DEFAULT_GROQ_MODEL) -> None:
         self._chain = chain
+        self._model_name = model_name
 
     @classmethod
     def load(cls, settings: Settings) -> "KnowledgeBase":
@@ -42,7 +49,6 @@ class KnowledgeBase:
                 "GROQ_API_KEY is required. Add it to the environment or the .env file."
             )
 
-        os.environ["GROQ_API_KEY"] = settings.groq_api_key
         embeddings = create_embeddings()
         vectorstore = Chroma(
             persist_directory=str(settings.vector_db_dir),
@@ -56,7 +62,14 @@ class KnowledgeBase:
                 "The BAAI/bge-base-en-v1.5 vector database is empty. Run "
                 "`python -m scripts.build_vector_store` to index the PDFs."
             )
-        llm = ChatGroq(model=MODEL_NAME, temperature=0)
+        llm = ChatGroq(
+            model=settings.groq_model,
+            groq_api_key=settings.groq_api_key,
+            temperature=0,
+            max_tokens=2048,
+            timeout=30,
+            max_retries=1,
+        )
         prompt = PromptTemplate(
             template=f"""{SYSTEM_PROMPT}
 
@@ -80,14 +93,27 @@ Answer:""",
             return_source_documents=True,
             combine_docs_chain_kwargs={"prompt": prompt},
         )
-        return cls(chain)
+        return cls(chain, model_name=settings.groq_model)
 
     def answer(
         self, question: str, chat_history: list[tuple[str, str]]
     ) -> tuple[str, list[SourceReference]]:
-        result = self._chain.invoke(
-            {"question": question, "chat_history": chat_history}
-        )
+        try:
+            result = self._chain.invoke(
+                {"question": question, "chat_history": chat_history}
+            )
+        except APIError as error:
+            # Log configuration diagnostics without logging messages or context.
+            logger.warning(
+                "Groq chat failed for model %s: %s (status %s). "
+                "For model/access errors, check GROQ_MODEL and Groq permissions.",
+                self._model_name,
+                type(error).__name__,
+                getattr(error, "status_code", None),
+            )
+            raise ChatGenerationError(
+                "The chat service is temporarily unavailable. Please try again shortly."
+            ) from error
         return str(result["answer"]), self._extract_sources(result)
 
     @staticmethod

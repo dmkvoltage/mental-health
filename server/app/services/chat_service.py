@@ -21,7 +21,7 @@ class ChatService:
         safety_notice = contains_sensitive_topics(message)
 
         async with session.lock:
-            session.messages.append(ChatMessage(role="user", content=message))
+            user_message = ChatMessage(role="user", content=message)
 
             if safety_notice:
                 answer = CRISIS_RESPONSE
@@ -33,6 +33,7 @@ class ChatService:
                     list(session.history),
                 )
 
+            session.messages.append(user_message)
             session.history.append((message, answer))
             session.messages.append(ChatMessage(role="assistant", content=answer))
             session.updated_at = session.messages[-1].created_at

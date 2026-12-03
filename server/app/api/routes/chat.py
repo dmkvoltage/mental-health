@@ -21,6 +21,7 @@ from app.services.audio_transcription_service import (
     TranscriptionError,
 )
 from app.services.chat_service import ChatResult, ChatService
+from app.services.knowledge_base import ChatGenerationError
 from app.services.session_service import SessionService
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -58,6 +59,15 @@ def _source_documents(result: ChatResult) -> list[SourceDocument]:
     ]
 
 
+async def _reply(
+    chat_service: ChatService, session: ChatSession, message: str
+) -> ChatResult:
+    try:
+        return await chat_service.reply(session, message)
+    except ChatGenerationError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
 @router.post("", response_model=ChatResponse)
 async def send_message(
     payload: ChatRequest,
@@ -65,7 +75,7 @@ async def send_message(
     session_service: SessionService = Depends(get_session_service),
 ) -> ChatResponse:
     session = _resolve_session(payload.session_id, session_service)
-    result = await chat_service.reply(session, payload.message)
+    result = await _reply(chat_service, session, payload.message)
     return ChatResponse(
         session_id=session.session_id,
         response=result.response,
@@ -149,7 +159,7 @@ async def send_audio_message(
 
     if session is None:
         session = session_service.create()
-    result = await chat_service.reply(session, transcript)
+    result = await _reply(chat_service, session, transcript)
     return AudioChatResponse(
         session_id=session.session_id,
         response=result.response,
