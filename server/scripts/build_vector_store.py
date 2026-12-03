@@ -12,23 +12,29 @@ from app.core.config import get_settings
 from app.core.embeddings import create_embeddings
 
 
-def load_pdf_documents(directory: Path) -> list[Document]:
-    """Extract text from PDF files and retain each source filename."""
+def load_pdf_documents(
+    directory: Path,
+) -> tuple[list[Document], set[str]]:
+    """Extract readable PDFs and return filenames that require OCR."""
     documents: list[Document] = []
+    skipped_sources: set[str] = set()
     for pdf_path in sorted(directory.glob("*.pdf")):
         print(f"Processing {pdf_path.name}...")
         reader = PdfReader(str(pdf_path))
         text = "\n".join(page.extract_text() or "" for page in reader.pages)
         if not text.strip():
-            raise ValueError(
-                f"No extractable text found in '{pdf_path.name}'. "
-                "The existing vector database was not changed."
+            print(
+                f"Warning: no extractable text in '{pdf_path.name}'. "
+                "Skipping it; any existing indexed chunks for this file "
+                "will be preserved."
             )
+            skipped_sources.add(pdf_path.name)
+            continue
         documents.append(
             Document(page_content=text, metadata={"source": pdf_path.name})
         )
         print(f"Successfully processed {pdf_path.name}")
-    return documents
+    return documents, skipped_sources
 
 
 def _chunk_id(source: str, content: str, occurrence: int) -> str:
@@ -40,6 +46,7 @@ def _chunk_id(source: str, content: str, occurrence: int) -> str:
 def synchronize_vector_store(
     vector_store: Chroma,
     chunks: list[Document],
+    protected_sources: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[int, int, int]:
     existing = vector_store.get(include=["documents", "metadatas"])
     existing_by_content: dict[tuple[str, str], deque[str]] = defaultdict(deque)
@@ -53,7 +60,7 @@ def synchronize_vector_store(
         if not isinstance(content, str) or not isinstance(metadata, dict):
             continue
         source = metadata.get("source")
-        if isinstance(source, str):
+        if isinstance(source, str) and source not in protected_sources:
             existing_by_content[(source, content)].append(record_id)
 
     new_chunks: list[Document] = []
@@ -104,7 +111,13 @@ def build_vector_store(data_dir: Path, vector_db_dir: Path) -> None:
         )
         return
 
-    documents = load_pdf_documents(data_dir)
+    documents, skipped_sources = load_pdf_documents(data_dir)
+    if not documents:
+        print(
+            "No PDFs with extractable text were found. "
+            "The existing vector database was left unchanged."
+        )
+        return
 
     print("Loading embedding model...")
     embeddings = create_embeddings(show_progress=True)
@@ -125,6 +138,7 @@ def build_vector_store(data_dir: Path, vector_db_dir: Path) -> None:
     unchanged, added, removed = synchronize_vector_store(
         vector_store,
         chunks,
+        protected_sources=skipped_sources,
     )
     print(
         f"Vector database synchronized: {unchanged} unchanged, "

@@ -115,7 +115,7 @@ python -m scripts.build_vector_store
 
 The prior `server/vector_db_dir/` index is left untouched when switching to BGE; it uses a different embedding model and cannot be reused. The builder is safe to rerun: it reuses exact matching chunks, embeds only new or changed chunks, and removes obsolete chunks and duplicates. If the `data/` directory contains no PDFs, it leaves the existing index unchanged. Chroma telemetry is disabled, and `posthog` is pinned to the API version compatible with the project's Chroma release.
 
-During indexing, the terminal shows a progress bar for the new or changed chunks being embedded. Unchanged chunks are skipped, so an up-to-date index completes without an embedding progress bar.
+During indexing, the terminal shows a progress bar for the new or changed chunks being embedded. Unchanged chunks are skipped, so an up-to-date index completes without an embedding progress bar. PDFs with no extractable text (often scans) are skipped with a warning and their existing indexed chunks are preserved; run OCR or provide a text-based PDF to add their contents.
 
 ### **Running the API**
 

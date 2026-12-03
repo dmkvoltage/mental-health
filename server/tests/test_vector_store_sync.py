@@ -44,11 +44,16 @@ def test_synchronization_reuses_chunks_and_removes_duplicates_and_stale_sources(
             "duplicate-id": _chunk("unchanged"),
             "old-content-id": _chunk("old content"),
             "removed-source-id": _chunk("removed source", "removed.pdf"),
+            "preserved-scanned-id": _chunk("old scanned content", "scanned.pdf"),
         }
     )
     chunks = [_chunk("unchanged"), _chunk("updated content")]
 
-    result = synchronize_vector_store(vector_store, chunks)
+    result = synchronize_vector_store(
+        vector_store,
+        chunks,
+        protected_sources={"scanned.pdf"},
+    )
 
     assert result == (1, 1, 3)
     assert len(vector_store.add_calls) == 1
@@ -58,31 +63,44 @@ def test_synchronization_reuses_chunks_and_removes_duplicates_and_stale_sources(
         "old-content-id",
         "removed-source-id",
     ]
+    assert "preserved-scanned-id" in vector_store.records
 
-    second_result = synchronize_vector_store(vector_store, chunks)
+    second_result = synchronize_vector_store(
+        vector_store,
+        chunks,
+        protected_sources={"scanned.pdf"},
+    )
 
     assert second_result == (2, 0, 0)
     assert len(vector_store.add_calls) == 1
 
 
-def test_pdf_without_extractable_text_is_not_indexed(
+def test_pdf_without_extractable_text_is_skipped_for_ocr(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class EmptyPage:
-        @staticmethod
-        def extract_text() -> str:
-            return ""
+    class Page:
+        def __init__(self, text: str) -> None:
+            self.text = text
 
-    class EmptyReader:
-        pages = [EmptyPage()]
+        def extract_text(self) -> str:
+            return self.text
 
-    pdf_path = tmp_path / "scanned.pdf"
-    pdf_path.touch()
+    class Reader:
+        def __init__(self, path: str) -> None:
+            text = "" if "scanned" in path else "Readable document text."
+            self.pages = [Page(text)]
+
+    (tmp_path / "readable.pdf").touch()
+    (tmp_path / "scanned.pdf").touch()
     monkeypatch.setattr(
         "scripts.build_vector_store.PdfReader",
-        lambda _: EmptyReader(),
+        Reader,
     )
 
-    with pytest.raises(ValueError, match="No extractable text"):
-        load_pdf_documents(tmp_path)
+    documents, skipped_sources = load_pdf_documents(tmp_path)
+
+    assert [document.metadata["source"] for document in documents] == [
+        "readable.pdf"
+    ]
+    assert skipped_sources == {"scanned.pdf"}
