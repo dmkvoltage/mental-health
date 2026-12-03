@@ -83,7 +83,7 @@ Routes handle HTTP concerns; services implement application behavior. The Flutte
 
 **LLM Model:**
 
-- **ChatGroq** (Model: `llama-3.3-70b-versatile` with temperature set to 0): A large language model used to generate responses based on user input.
+- **ChatGroq** (Groq-hosted model: `openai/gpt-oss-120b` by default, temperature 0; configurable with `GROQ_MODEL`): A large language model used to generate responses based on user input.
 
 ---
 
@@ -112,7 +112,7 @@ If you find this project helpful, please consider giving it a star! Contribution
 ### **Configuration**
 
 1. From the `server/` directory, copy `.env.example` to `.env`.
-2. Set `GROQ_API_KEY` to your Groq API key.
+2. Set `GROQ_API_KEY` to your Groq API key. Optionally set `GROQ_MODEL` (default: `openai/gpt-oss-120b`). Groq is the inference provider; the model ID selects the model hosted by Groq. The former `llama-3.3-70b-versatile` default was [retired for free/developer accounts](https://console.groq.com/docs/deprecations) on 16 August 2026. Changing the chat model does not require rebuilding the BGE embeddings.
 3. Set `CORS_ORIGINS` to a comma-separated list of trusted browser frontend origins. Native mobile apps do not use browser CORS.
 
 The BGE vector database is generated locally at `server/vector_db_baai_bge_base_en_v1_5/` and excluded from Git. If it is missing (for example, after a fresh clone or an embedding-model change), build it from the PDFs in `data/`:

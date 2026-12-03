@@ -38,3 +38,5 @@ htmlcov/
 skills/
 torch*
 firebase-credentials.json
+# Private conversation history
+/server/storage/
