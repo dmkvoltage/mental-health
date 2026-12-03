@@ -11,7 +11,10 @@ import 'chat_controller.dart';
 import 'widgets/chat_message_bubble.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({this.embedded = false, super.key});
+
+  /// An enclosing scaffold handles keyboard insets when used inside a tab.
+  final bool embedded;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -53,6 +56,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final controller = context.watch<ChatController>();
     final messages = controller.messages;
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     if (messages.length != _lastMessageCount) {
       _lastMessageCount = messages.length;
@@ -74,6 +78,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     return Scaffold(
+      resizeToAvoidBottomInset: !widget.embedded,
       appBar: AppBar(
         toolbarHeight: 72,
         titleSpacing: 8,
@@ -126,62 +131,73 @@ class _ChatScreenState extends State<ChatScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: Column(
-        children: [
-          const _ChatDisclaimer(),
-          Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 850),
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
-                  itemCount:
-                      messages.length +
-                      (controller.isSending ? 1 : 0) +
-                      (messages.length == 1 ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (messages.length == 1 && index == 0) {
-                      return _ConversationStarter(
-                        onPromptSelected: (prompt) =>
-                            unawaited(controller.sendMessage(prompt)),
-                      );
-                    }
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = keyboardVisible || constraints.maxHeight < 420;
+          return Column(
+            children: [
+              if (!compact) const _ChatDisclaimer(),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 850),
+                    child: ListView.builder(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      controller: _scrollController,
+                      padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
+                      itemCount:
+                          messages.length +
+                          (controller.isSending ? 1 : 0) +
+                          (messages.length == 1 ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (messages.length == 1 && index == 0) {
+                          return _ConversationStarter(
+                            onPromptSelected: (prompt) =>
+                                unawaited(controller.sendMessage(prompt)),
+                          );
+                        }
 
-                    final messageIndex = index - (messages.length == 1 ? 1 : 0);
-                    if (messageIndex >= messages.length) {
-                      return _TypingIndicator(
-                        isTranscribing:
-                            _composerKey.currentState?.isPreparingAudio ??
-                            false,
-                      );
-                    }
-                    return ChatMessageBubble(
-                      key: ValueKey('${messages[messageIndex].role}-$index'),
-                      message: messages[messageIndex],
-                    );
-                  },
+                        final messageIndex =
+                            index - (messages.length == 1 ? 1 : 0);
+                        if (messageIndex >= messages.length) {
+                          return _TypingIndicator(
+                            isTranscribing:
+                                _composerKey.currentState?.isPreparingAudio ??
+                                false,
+                          );
+                        }
+                        return ChatMessageBubble(
+                          key: ValueKey(
+                            '${messages[messageIndex].role}-$index',
+                          ),
+                          message: messages[messageIndex],
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          if (controller.error != null)
-            _ChatError(
-              message: controller.error!,
-              onRetry: () => _retry(controller),
-              retryLabel: _composerKey.currentState?.hasRecording == true
-                  ? 'Send again'
-                  : 'Retry',
-            ),
-          _MessageComposer(
-            key: _composerKey,
-            controller: _textController,
-            isSending: controller.isSending,
-            onSend: _sendMessage,
-            onSendAudio: (bytes) =>
-                controller.sendAudio(bytes, fileName: 'recording.wav'),
-          ),
-        ],
+              if (controller.error != null)
+                _ChatError(
+                  message: controller.error!,
+                  onRetry: () => _retry(controller),
+                  retryLabel: _composerKey.currentState?.hasRecording == true
+                      ? 'Send again'
+                      : 'Retry',
+                ),
+              _MessageComposer(
+                key: _composerKey,
+                compact: compact,
+                controller: _textController,
+                isSending: controller.isSending,
+                onSend: _sendMessage,
+                onSendAudio: (bytes) =>
+                    controller.sendAudio(bytes, fileName: 'recording.wav'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -355,6 +371,7 @@ class _ChatError extends StatelessWidget {
 
 class _MessageComposer extends StatefulWidget {
   const _MessageComposer({
+    required this.compact,
     required this.controller,
     required this.isSending,
     required this.onSend,
@@ -363,6 +380,7 @@ class _MessageComposer extends StatefulWidget {
   });
 
   final TextEditingController controller;
+  final bool compact;
   final bool isSending;
   final VoidCallback onSend;
   final Future<bool> Function(Uint8List audio) onSendAudio;
@@ -670,6 +688,7 @@ class _MessageComposerState extends State<_MessageComposer> {
                   )
                 else
                   _TextComposer(
+                    compact: widget.compact,
                     controller: widget.controller,
                     isSending: widget.isSending,
                     isStarting: _isStartingRecording,
@@ -689,29 +708,31 @@ class _MessageComposerState extends State<_MessageComposer> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 7),
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.lock_outline_rounded,
-                      size: 13,
-                      color: AppTheme.mutedInk,
-                    ),
-                    SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        'Voice is sent to Groq for transcription; MindCare does not retain the recording.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppTheme.mutedInk,
-                          fontSize: 11,
-                          height: 1.3,
+                if (!widget.compact) ...[
+                  const SizedBox(height: 7),
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.lock_outline_rounded,
+                        size: 13,
+                        color: AppTheme.mutedInk,
+                      ),
+                      SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'Voice is sent to Groq for transcription; MindCare does not retain the recording.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppTheme.mutedInk,
+                            fontSize: 11,
+                            height: 1.3,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -723,6 +744,7 @@ class _MessageComposerState extends State<_MessageComposer> {
 
 class _TextComposer extends StatelessWidget {
   const _TextComposer({
+    required this.compact,
     required this.controller,
     required this.isSending,
     required this.isStarting,
@@ -731,6 +753,7 @@ class _TextComposer extends StatelessWidget {
   });
 
   final TextEditingController controller;
+  final bool compact;
   final bool isSending;
   final bool isStarting;
   final VoidCallback onSend;
@@ -761,7 +784,7 @@ class _TextComposer extends StatelessWidget {
               controller: controller,
               enabled: !isBusy,
               minLines: 1,
-              maxLines: 5,
+              maxLines: compact ? 3 : 5,
               maxLength: 4000,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.send,

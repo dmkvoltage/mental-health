@@ -35,6 +35,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final body = IndexedStack(
       index: _selectedIndex,
       children: [
@@ -51,13 +52,15 @@ class _HomeShellState extends State<HomeShell> {
         const LearnScreen(),
         ChangeNotifierProvider(
           create: (context) => ChatController(context.read<ChatRepository>()),
-          child: const ChatScreen(),
+          child: const ChatScreen(embedded: true),
         ),
         const JournalScreen(),
         const CareScreen(),
       ],
     );
     return Scaffold(
+      // The shell owns keyboard resizing for all embedded tab screens.
+      resizeToAvoidBottomInset: true,
       body: Row(
         children: [
           if (wide)
@@ -204,7 +207,7 @@ class _HomeShellState extends State<HomeShell> {
           Expanded(
             child: Column(
               children: [
-                AppHeader(onOpenChat: () => _openTab(2)),
+                if (!keyboardVisible) AppHeader(onOpenChat: () => _openTab(2)),
                 Expanded(
                   child: MediaQuery.removePadding(
                     context: context,
@@ -217,7 +220,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ],
       ),
-      bottomNavigationBar: wide
+      bottomNavigationBar: wide || keyboardVisible
           ? null
           : WellnessNavigation(
               selectedIndex: _selectedIndex,
