@@ -84,7 +84,10 @@ def synchronize_vector_store(
     ]
 
     if new_chunks:
+        print(f"Embedding {len(new_chunks)} new or changed chunks...")
         vector_store.add_documents(documents=new_chunks, ids=new_ids)
+    else:
+        print("No new or changed chunks to embed.")
     if obsolete_ids:
         vector_store.delete(ids=obsolete_ids)
 
@@ -104,7 +107,7 @@ def build_vector_store(data_dir: Path, vector_db_dir: Path) -> None:
     documents = load_pdf_documents(data_dir)
 
     print("Loading embedding model...")
-    embeddings = create_embeddings()
+    embeddings = create_embeddings(show_progress=True)
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=2000,
         chunk_overlap=500,

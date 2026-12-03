@@ -23,11 +23,12 @@ def test_create_embeddings_uses_normalized_bge_model(
         fake_embeddings,
     )
 
-    create_embeddings()
+    create_embeddings(show_progress=True)
 
     assert captured == {
         "model_name": "BAAI/bge-base-en-v1.5",
         "encode_kwargs": {"normalize_embeddings": True},
+        "show_progress": True,
     }
 
 
