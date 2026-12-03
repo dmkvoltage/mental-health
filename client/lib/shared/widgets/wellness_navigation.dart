@@ -80,7 +80,7 @@ class WellnessNavigation extends StatelessWidget {
                       style: TextStyle(
                         color: AppTheme.leaf,
                         fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
@@ -135,7 +135,7 @@ class WellnessNavigation extends StatelessWidget {
                   style: TextStyle(
                     color: selected ? AppTheme.leaf : AppTheme.mutedInk,
                     fontSize: 11,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
                   ),
                 ),
               ],

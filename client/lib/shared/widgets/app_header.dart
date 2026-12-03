@@ -39,7 +39,7 @@ class AppHeader extends StatelessWidget {
                       style: TextStyle(
                         color: AppTheme.deepForest,
                         fontSize: 21,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
@@ -72,7 +72,7 @@ class AppHeader extends StatelessWidget {
                         style: const TextStyle(
                           color: AppTheme.leaf,
                           fontSize: 22,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),

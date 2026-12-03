@@ -76,6 +76,12 @@ abstract final class AppTheme {
       foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
+      titleTextStyle: TextStyle(
+        fontFamily: 'Lato',
+        fontSize: 19,
+        fontWeight: FontWeight.w800,
+        color: ink,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,

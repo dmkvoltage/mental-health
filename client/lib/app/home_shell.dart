@@ -93,7 +93,7 @@ class _HomeShellState extends State<HomeShell> {
                                         'mindcare',
                                         style: TextStyle(
                                           fontSize: 25,
-                                          fontWeight: FontWeight.w700,
+                                          fontWeight: FontWeight.w800,
                                           letterSpacing: -1,
                                           color: AppTheme.deepForest,
                                         ),
@@ -141,8 +141,8 @@ class _HomeShellState extends State<HomeShell> {
                                         style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: _selectedIndex == i
-                                              ? FontWeight.w700
-                                              : FontWeight.w400,
+                                              ? FontWeight.w800
+                                              : FontWeight.w700,
                                           color: _selectedIndex == i
                                               ? AppTheme.forest
                                               : AppTheme.mutedInk,
