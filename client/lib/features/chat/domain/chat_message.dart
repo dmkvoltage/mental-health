@@ -29,10 +29,12 @@ class ChatReply {
     required this.response,
     required this.sources,
     required this.safetyNotice,
+    this.transcript,
   });
 
   final String sessionId;
   final String response;
   final List<SourceReference> sources;
   final bool safetyNotice;
+  final String? transcript;
 }

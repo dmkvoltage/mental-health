@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:record/record.dart';
 
 import '../../../app/app_theme.dart';
+import '../data/recording_storage/recording_storage.dart';
 import 'chat_controller.dart';
 import 'widgets/chat_message_bubble.dart';
 
@@ -17,6 +20,7 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
+  final _composerKey = GlobalKey<_MessageComposerState>();
   int _lastMessageCount = 0;
 
   @override
@@ -36,6 +40,15 @@ class _ChatScreenState extends State<ChatScreen> {
     unawaited(context.read<ChatController>().sendMessage(text));
   }
 
+  void _retry(ChatController controller) {
+    final composer = _composerKey.currentState;
+    if (composer?.hasRecording == true) {
+      unawaited(composer!.retryAudio());
+    } else {
+      unawaited(controller.retryLastMessage());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<ChatController>();
@@ -47,8 +60,8 @@ class _ChatScreenState extends State<ChatScreen> {
         if (_scrollController.hasClients) {
           _scrollController.animateTo(
             _scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
           );
         }
       });
@@ -56,18 +69,37 @@ class _ChatScreenState extends State<ChatScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 72,
         titleSpacing: 8,
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text('MindCare'),
-            Text(
-              'A supportive space to talk',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: AppTheme.mutedInk,
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppTheme.mint,
+                borderRadius: BorderRadius.circular(15),
               ),
+              child: const Icon(
+                Icons.spa_rounded,
+                color: AppTheme.forest,
+                size: 23,
+              ),
+            ),
+            const SizedBox(width: 11),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('A space to talk'),
+                Text(
+                  'Supportive mental wellbeing',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: AppTheme.mutedInk,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -79,6 +111,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 : controller.startNewConversation,
             icon: const Icon(Icons.add_comment_outlined),
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: Column(
@@ -91,14 +124,29 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: ListView.builder(
                   controller: _scrollController,
                   padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
-                  itemCount: messages.length + (controller.isSending ? 1 : 0),
+                  itemCount:
+                      messages.length +
+                      (controller.isSending ? 1 : 0) +
+                      (messages.length == 1 ? 1 : 0),
                   itemBuilder: (context, index) {
-                    if (index >= messages.length) {
-                      return const _TypingIndicator();
+                    if (messages.length == 1 && index == 0) {
+                      return _ConversationStarter(
+                        onPromptSelected: (prompt) =>
+                            unawaited(controller.sendMessage(prompt)),
+                      );
+                    }
+
+                    final messageIndex = index - (messages.length == 1 ? 1 : 0);
+                    if (messageIndex >= messages.length) {
+                      return _TypingIndicator(
+                        isTranscribing:
+                            _composerKey.currentState?.isPreparingAudio ??
+                            false,
+                      );
                     }
                     return ChatMessageBubble(
-                      key: ValueKey('${messages[index].role}-$index'),
-                      message: messages[index],
+                      key: ValueKey('${messages[messageIndex].role}-$index'),
+                      message: messages[messageIndex],
                     );
                   },
                 ),
@@ -108,12 +156,18 @@ class _ChatScreenState extends State<ChatScreen> {
           if (controller.error != null)
             _ChatError(
               message: controller.error!,
-              onRetry: () => unawaited(controller.retryLastMessage()),
+              onRetry: () => _retry(controller),
+              retryLabel: _composerKey.currentState?.hasRecording == true
+                  ? 'Send again'
+                  : 'Retry',
             ),
           _MessageComposer(
+            key: _composerKey,
             controller: _textController,
             isSending: controller.isSending,
             onSend: _sendMessage,
+            onSendAudio: (bytes) =>
+                controller.sendAudio(bytes, fileName: 'recording.wav'),
           ),
         ],
       ),
@@ -128,37 +182,121 @@ class _ChatDisclaimer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-      color: AppTheme.lavender,
-      child: const Text(
-        'A caring place to reflect. MindCare is not a substitute for '
-        'professional mental-health care.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: AppTheme.ink, fontSize: 12, height: 1.35),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: AppTheme.lavender,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.favorite_border_rounded,
+            color: Color(0xFF655D8B),
+            size: 17,
+          ),
+          SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              'A supportive space to reflect, not a substitute for professional care.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppTheme.ink, fontSize: 12, height: 1.35),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ConversationStarter extends StatelessWidget {
+  const _ConversationStarter({required this.onPromptSelected});
+
+  final ValueChanged<String> onPromptSelected;
+
+  static const _prompts = [
+    'I feel stressed',
+    'Help me slow down',
+    'I want to talk',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'You can start small.',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Choose a prompt, or write what feels right for you.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _prompts
+                .map(
+                  (prompt) => ActionChip(
+                    onPressed: () => onPromptSelected(prompt),
+                    avatar: const Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      size: 16,
+                      color: AppTheme.forest,
+                    ),
+                    label: Text(prompt),
+                    labelStyle: const TextStyle(
+                      color: AppTheme.deepForest,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(color: AppTheme.line),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _TypingIndicator extends StatelessWidget {
-  const _TypingIndicator();
+  const _TypingIndicator({required this.isTranscribing});
+
+  final bool isTranscribing;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(left: 44, bottom: 14),
+    return Padding(
+      padding: const EdgeInsets.only(left: 44, bottom: 14),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
+            const SizedBox(
               width: 16,
               height: 16,
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
-            SizedBox(width: 10),
-            Text('MindCare is responding…'),
+            const SizedBox(width: 10),
+            Text(
+              isTranscribing
+                  ? 'Transcribing your voice…'
+                  : 'MindCare is responding…',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           ],
         ),
       ),
@@ -167,10 +305,15 @@ class _TypingIndicator extends StatelessWidget {
 }
 
 class _ChatError extends StatelessWidget {
-  const _ChatError({required this.message, required this.onRetry});
+  const _ChatError({
+    required this.message,
+    required this.onRetry,
+    required this.retryLabel,
+  });
 
   final String message;
   final VoidCallback onRetry;
+  final String retryLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -178,8 +321,8 @@ class _ChatError extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF3E8),
-        borderRadius: BorderRadius.circular(14),
+        color: AppTheme.peach,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
@@ -191,69 +334,598 @@ class _ChatError extends StatelessWidget {
               style: const TextStyle(color: Color(0xFF62451F)),
             ),
           ),
-          TextButton(onPressed: onRetry, child: const Text('Retry')),
+          TextButton(onPressed: onRetry, child: Text(retryLabel)),
         ],
       ),
     );
   }
 }
 
-class _MessageComposer extends StatelessWidget {
+class _MessageComposer extends StatefulWidget {
   const _MessageComposer({
     required this.controller,
     required this.isSending,
     required this.onSend,
+    required this.onSendAudio,
+    super.key,
   });
 
   final TextEditingController controller;
   final bool isSending;
   final VoidCallback onSend;
+  final Future<bool> Function(Uint8List audio) onSendAudio;
+
+  @override
+  State<_MessageComposer> createState() => _MessageComposerState();
+}
+
+class _MessageComposerState extends State<_MessageComposer> {
+  static const _maximumRecordingDuration = Duration(minutes: 2);
+
+  final _recorder = AudioRecorder();
+  Timer? _timer;
+  String? _recordingPath;
+  String? _audioError;
+  int _recordingSeconds = 0;
+  bool _isRecording = false;
+  bool _isStartingRecording = false;
+  bool _isStoppingRecording = false;
+  bool _isPreparingAudio = false;
+  bool _hasAcknowledgedVoicePrivacy = false;
+
+  bool get hasRecording => _isRecording || _recordingPath != null;
+  bool get isPreparingAudio => _isPreparingAudio;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    final recordingPath = _recordingPath;
+    if (_isRecording) {
+      unawaited(_recorder.cancel());
+    } else if (recordingPath != null) {
+      unawaited(discardRecording(recordingPath));
+    }
+    unawaited(_recorder.dispose());
+    super.dispose();
+  }
+
+  Future<void> _startRecording() async {
+    if (_isStartingRecording ||
+        _isRecording ||
+        _recordingPath != null ||
+        widget.isSending) {
+      return;
+    }
+
+    setState(() {
+      _isStartingRecording = true;
+      _audioError = null;
+    });
+    try {
+      if (!_hasAcknowledgedVoicePrivacy) {
+        final agreed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            icon: const Icon(Icons.mic_none_rounded, color: AppTheme.forest),
+            title: const Text('A note about voice messages'),
+            content: const Text(
+              'Your recording is sent to Groq to create a text transcript. '
+              'MindCare does not keep the audio after processing. Send only '
+              'when you are ready; you can discard it first.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Not now'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Continue'),
+              ),
+            ],
+          ),
+        );
+        if (agreed != true || !mounted) {
+          return;
+        }
+        setState(() => _hasAcknowledgedVoicePrivacy = true);
+      }
+
+      if (!await _recorder.hasPermission()) {
+        if (mounted) {
+          setState(
+            () => _audioError =
+                'Microphone access is off. Allow it in your device settings to record.',
+          );
+        }
+        return;
+      }
+
+      final path = await createRecordingPath();
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.wav,
+          sampleRate: 16000,
+          numChannels: 1,
+        ),
+        path: path,
+      );
+      if (!mounted) {
+        await _recorder.cancel();
+        await discardRecording(path);
+        return;
+      }
+      setState(() {
+        _isStartingRecording = false;
+        _isRecording = true;
+        _recordingSeconds = 0;
+        _recordingPath = path;
+        _audioError = null;
+      });
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => _recordingSeconds += 1);
+        if (_recordingSeconds >= _maximumRecordingDuration.inSeconds) {
+          unawaited(_stopRecording());
+        }
+      });
+    } on PlatformException {
+      if (mounted) {
+        setState(() {
+          _isStartingRecording = false;
+          _audioError =
+              'The microphone could not start. Check its permission and try again.';
+        });
+      }
+    } on RecordingStorageException {
+      if (mounted) {
+        setState(() {
+          _isStartingRecording = false;
+          _audioError =
+              'A temporary recording could not be created. Please try again.';
+        });
+      }
+    } finally {
+      if (mounted && _isStartingRecording) {
+        setState(() => _isStartingRecording = false);
+      }
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    if (!_isRecording || _isStoppingRecording) {
+      return;
+    }
+    setState(() => _isStoppingRecording = true);
+    _timer?.cancel();
+    try {
+      final path = await _recorder.stop();
+      if (!mounted) {
+        if (path != null) {
+          await discardRecording(path);
+        }
+        return;
+      }
+      setState(() {
+        _isRecording = false;
+        _isStoppingRecording = false;
+        _recordingPath = path;
+        _audioError = path == null
+            ? 'The recording could not be saved. Please try again.'
+            : null;
+      });
+    } on PlatformException {
+      if (mounted) {
+        setState(() {
+          _isRecording = false;
+          _isStoppingRecording = false;
+          _audioError = 'The recording could not be stopped. Please try again.';
+        });
+      }
+    } on RecordingStorageException {
+      if (mounted) {
+        setState(() {
+          _isRecording = false;
+          _isStoppingRecording = false;
+          _audioError = 'The temporary recording could not be removed.';
+        });
+      }
+    }
+  }
+
+  Future<void> _discardRecording() async {
+    if (_isStoppingRecording || _isPreparingAudio) {
+      return;
+    }
+    _timer?.cancel();
+    try {
+      final wasRecording = _isRecording;
+      if (wasRecording) {
+        await _recorder.cancel();
+      }
+      final path = _recordingPath;
+      if (!wasRecording && path != null) {
+        await discardRecording(path);
+      }
+      if (mounted) {
+        setState(() {
+          _isRecording = false;
+          _recordingPath = null;
+          _recordingSeconds = 0;
+          _isPreparingAudio = false;
+          _audioError = null;
+        });
+      }
+    } on PlatformException {
+      if (mounted) {
+        setState(
+          () =>
+              _audioError = 'The recording could not be discarded. Try again.',
+        );
+      }
+    } on RecordingStorageException {
+      if (mounted) {
+        setState(
+          () => _audioError = 'The temporary recording could not be removed.',
+        );
+      }
+    }
+  }
+
+  Future<bool> retryAudio() => _sendRecording();
+
+  Future<bool> _sendRecording() async {
+    final path = _recordingPath;
+    if (path == null || widget.isSending || _isPreparingAudio) {
+      return false;
+    }
+    setState(() {
+      _isPreparingAudio = true;
+      _audioError = null;
+    });
+
+    try {
+      final audio = await readRecording(path);
+      final sent = await widget.onSendAudio(audio);
+      if (!mounted) {
+        if (sent) {
+          await discardRecording(path);
+        }
+        return sent;
+      }
+      if (!sent) {
+        setState(() => _isPreparingAudio = false);
+        return false;
+      }
+      setState(() {
+        _recordingPath = null;
+        _recordingSeconds = 0;
+        _isPreparingAudio = false;
+      });
+      try {
+        await discardRecording(path);
+      } on RecordingStorageException {
+        if (mounted) {
+          setState(
+            () => _audioError =
+                'Your message was sent, but the temporary audio could not be removed.',
+          );
+        }
+      }
+      return true;
+    } on RecordingStorageException {
+      if (mounted) {
+        setState(() {
+          _isPreparingAudio = false;
+          _audioError =
+              'The temporary recording could not be read. Discard it and try again.';
+        });
+      }
+      return false;
+    }
+  }
+
+  String get _durationLabel {
+    final minutes = (_recordingSeconds ~/ 60).toString();
+    final seconds = (_recordingSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
 
   @override
   Widget build(BuildContext context) {
+    final hasRecording = _isRecording || _recordingPath != null;
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 850),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    minLines: 1,
-                    maxLines: 5,
-                    maxLength: 4000,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: isSending ? null : (_) => onSend(),
-                    decoration: const InputDecoration(
-                      hintText: 'Share what’s on your mind…',
-                      counterText: '',
+                if (hasRecording)
+                  _RecordingPanel(
+                    isRecording: _isRecording,
+                    isStopping: _isStoppingRecording,
+                    isSending: _isPreparingAudio || widget.isSending,
+                    duration: _durationLabel,
+                    onDiscard: _discardRecording,
+                    onStop: _stopRecording,
+                    onSend: _sendRecording,
+                  )
+                else
+                  _TextComposer(
+                    controller: widget.controller,
+                    isSending: widget.isSending,
+                    isStarting: _isStartingRecording,
+                    onSend: widget.onSend,
+                    onRecord: _startRecording,
+                  ),
+                if (_audioError != null) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _audioError!,
+                      style: const TextStyle(
+                        color: Color(0xFF8A503E),
+                        fontSize: 12,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: IconButton.filled(
-                    tooltip: 'Send message',
-                    onPressed: isSending ? null : onSend,
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppTheme.forest,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(52, 52),
+                ],
+                const SizedBox(height: 7),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      size: 13,
+                      color: AppTheme.mutedInk,
                     ),
-                    icon: const Icon(Icons.arrow_upward_rounded),
-                  ),
+                    SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        'Voice is sent to Groq for transcription; MindCare does not retain the recording.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppTheme.mutedInk,
+                          fontSize: 11,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TextComposer extends StatelessWidget {
+  const _TextComposer({
+    required this.controller,
+    required this.isSending,
+    required this.isStarting,
+    required this.onSend,
+    required this.onRecord,
+  });
+
+  final TextEditingController controller;
+  final bool isSending;
+  final bool isStarting;
+  final VoidCallback onSend;
+  final VoidCallback onRecord;
+
+  @override
+  Widget build(BuildContext context) {
+    final isBusy = isSending || isStarting;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(25),
+        border: Border.all(color: AppTheme.line),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.deepForest.withValues(alpha: 0.045),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: TextField(
+              controller: controller,
+              enabled: !isBusy,
+              minLines: 1,
+              maxLines: 5,
+              maxLength: 4000,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.send,
+              onSubmitted: isBusy ? null : (_) => onSend(),
+              decoration: const InputDecoration(
+                hintText: 'Share what’s on your mind…',
+                counterText: '',
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 3,
+                  vertical: 12,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: IconButton(
+              tooltip: 'Record a voice message',
+              onPressed: isBusy ? null : onRecord,
+              style: IconButton.styleFrom(
+                backgroundColor: AppTheme.mint,
+                foregroundColor: AppTheme.forest,
+                minimumSize: const Size(48, 48),
+              ),
+              icon: isStarting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.mic_none_rounded),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: IconButton.filled(
+              tooltip: 'Send message',
+              onPressed: isBusy ? null : onSend,
+              style: IconButton.styleFrom(
+                backgroundColor: AppTheme.forest,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(48, 48),
+              ),
+              icon: const Icon(Icons.arrow_upward_rounded),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecordingPanel extends StatelessWidget {
+  const _RecordingPanel({
+    required this.isRecording,
+    required this.isStopping,
+    required this.isSending,
+    required this.duration,
+    required this.onDiscard,
+    required this.onStop,
+    required this.onSend,
+  });
+
+  final bool isRecording;
+  final bool isStopping;
+  final bool isSending;
+  final String duration;
+  final VoidCallback onDiscard;
+  final VoidCallback onStop;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 11, 9, 11),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(23),
+        border: Border.all(color: AppTheme.line),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: isRecording ? AppTheme.peach : AppTheme.mint,
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: Icon(
+              isRecording ? Icons.graphic_eq_rounded : Icons.mic_rounded,
+              color: isRecording ? const Color(0xFF9A4F3A) : AppTheme.forest,
+            ),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isSending
+                      ? 'Transcribing your voice…'
+                      : isStopping
+                      ? 'Preparing your recording…'
+                      : isRecording
+                      ? 'Recording · $duration'
+                      : 'Voice message ready · $duration',
+                  style: const TextStyle(
+                    color: AppTheme.ink,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  isRecording && !isStopping
+                      ? 'Stop when you are ready to send.'
+                      : 'It will be sent only when you choose.',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: AppTheme.mutedInk),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Discard recording',
+            onPressed: isSending || isStopping ? null : onDiscard,
+            icon: const Icon(Icons.delete_outline_rounded),
+            color: AppTheme.mutedInk,
+          ),
+          if (isRecording)
+            IconButton.filled(
+              tooltip: 'Stop recording',
+              onPressed: isStopping ? null : onStop,
+              style: IconButton.styleFrom(
+                backgroundColor: AppTheme.forest,
+                foregroundColor: Colors.white,
+              ),
+              icon: isStopping
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.stop_rounded),
+            )
+          else
+            IconButton.filled(
+              tooltip: 'Send voice message',
+              onPressed: isSending ? null : onSend,
+              style: IconButton.styleFrom(
+                backgroundColor: AppTheme.forest,
+                foregroundColor: Colors.white,
+              ),
+              icon: isSending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.arrow_upward_rounded),
+            ),
+        ],
       ),
     );
   }

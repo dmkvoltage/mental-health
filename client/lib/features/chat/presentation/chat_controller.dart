@@ -42,6 +42,48 @@ class ChatController extends ChangeNotifier {
     await _submitPendingMessage();
   }
 
+  Future<bool> sendAudio(Uint8List audio, {required String fileName}) async {
+    if (audio.isEmpty || _isSending) {
+      return false;
+    }
+
+    _isSending = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      final reply = await _repository.sendAudio(
+        audio,
+        fileName: fileName,
+        sessionId: _sessionId,
+      );
+      final transcript = reply.transcript;
+      if (transcript == null || transcript.isEmpty) {
+        throw const ApiException(
+          'The server returned a response in an unexpected format.',
+        );
+      }
+
+      _sessionId = reply.sessionId;
+      _messages.add(ChatMessage(text: transcript, role: ChatRole.user));
+      _messages.add(
+        ChatMessage(
+          text: reply.response,
+          role: ChatRole.assistant,
+          sources: reply.sources,
+          safetyNotice: reply.safetyNotice,
+        ),
+      );
+      return true;
+    } on ApiException catch (exception) {
+      _error = exception.message;
+      return false;
+    } finally {
+      _isSending = false;
+      notifyListeners();
+    }
+  }
+
   void startNewConversation() {
     _sessionId = null;
     _pendingMessage = null;

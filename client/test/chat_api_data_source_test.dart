@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -67,6 +68,84 @@ void main() {
       final reply = await dataSource.sendMessage('Hello');
 
       expect(reply.sessionId, 'new-session');
+      client.close();
+    });
+
+    test(
+      'uploads a recording as multipart and returns its transcript',
+      () async {
+        final client = MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(
+            request.url,
+            Uri.parse('http://localhost:8000/api/chat/audio'),
+          );
+          expect(
+            request.headers['content-type'],
+            startsWith('multipart/form-data; boundary='),
+          );
+          final multipartBody = String.fromCharCodes(request.bodyBytes);
+          expect(
+            multipartBody,
+            contains('name="audio"; filename="recording.wav"'),
+          );
+          expect(multipartBody, contains('name="session_id"'));
+          expect(multipartBody, contains('session-123'));
+          expect(multipartBody, contains('audio/wav'));
+          expect(multipartBody, contains('voice bytes'));
+          return http.Response(
+            jsonEncode({
+              'session_id': 'session-123',
+              'response': 'I hear you.',
+              'sources': [],
+              'safety_notice': false,
+              'transcript': 'I feel overwhelmed.',
+            }),
+            200,
+          );
+        });
+        final dataSource = ChatApiDataSource(
+          client: client,
+          baseUri: Uri.parse('http://localhost:8000'),
+        );
+
+        final reply = await dataSource.sendAudio(
+          Uint8List.fromList('voice bytes'.codeUnits),
+          fileName: 'recording.wav',
+          sessionId: 'session-123',
+        );
+
+        expect(reply.transcript, 'I feel overwhelmed.');
+        expect(reply.response, 'I hear you.');
+        client.close();
+      },
+    );
+
+    test('reports transcription errors with an actionable message', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          '{"detail":"Audio transcription is temporarily unavailable."}',
+          502,
+        ),
+      );
+      final dataSource = ChatApiDataSource(
+        client: client,
+        baseUri: Uri.parse('http://localhost:8000'),
+      );
+
+      await expectLater(
+        dataSource.sendAudio(
+          Uint8List.fromList([1, 2, 3]),
+          fileName: 'recording.wav',
+        ),
+        throwsA(
+          isA<Exception>().having(
+            (error) => error.toString(),
+            'message',
+            contains('Voice transcription is temporarily unavailable'),
+          ),
+        ),
+      );
       client.close();
     });
 

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../domain/chat_message.dart';
@@ -47,7 +49,58 @@ class ChatApiDataSource {
     }
   }
 
-  ChatReply _parseReply(String body) {
+  Future<ChatReply> sendAudio(
+    Uint8List audio, {
+    required String fileName,
+    String? sessionId,
+  }) async {
+    final request = http.MultipartRequest(
+      'POST',
+      baseUri.resolve('/api/chat/audio'),
+    );
+    if (sessionId != null) {
+      request.fields['session_id'] = sessionId;
+    }
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'audio',
+        audio,
+        filename: fileName,
+        contentType: MediaType('audio', 'wav'),
+      ),
+    );
+
+    try {
+      final streamedResponse = await client
+          .send(request)
+          .timeout(const Duration(seconds: 90));
+      final response = await http.Response.fromStream(
+        streamedResponse,
+      ).timeout(const Duration(seconds: 90));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ApiException(
+          _messageForStatus(response.statusCode, isAudio: true),
+        );
+      }
+
+      return _parseReply(response.body, requireTranscript: true);
+    } on TimeoutException {
+      throw const ApiException(
+        'Voice transcription is taking too long. Please try again.',
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        'Could not connect to MindCare. Check that the server is running.',
+      );
+    } on FormatException {
+      throw const ApiException(
+        'The server returned a response that could not be read.',
+      );
+    }
+  }
+
+  ChatReply _parseReply(String body, {bool requireTranscript = false}) {
     final decoded = jsonDecode(body);
     if (decoded is! Map<String, dynamic>) {
       throw const ApiException(
@@ -59,11 +112,14 @@ class ChatApiDataSource {
     final answer = decoded['response'];
     final rawSources = decoded['sources'];
     final safetyNotice = decoded['safety_notice'];
+    final transcript = decoded['transcript'];
 
     if (sessionId is! String ||
         answer is! String ||
         rawSources is! List ||
-        safetyNotice is! bool) {
+        safetyNotice is! bool ||
+        (requireTranscript && transcript is! String) ||
+        (transcript != null && transcript is! String)) {
       throw const ApiException(
         'The server returned a response in an unexpected format.',
       );
@@ -98,13 +154,22 @@ class ChatApiDataSource {
       response: answer,
       sources: List.unmodifiable(sources),
       safetyNotice: safetyNotice,
+      transcript: transcript as String?,
     );
   }
 
-  String _messageForStatus(int statusCode) {
+  String _messageForStatus(int statusCode, {bool isAudio = false}) {
     return switch (statusCode) {
       404 => 'This conversation is no longer available. Start a new one.',
+      413 when isAudio =>
+        'That recording is too large. Please record a shorter message.',
+      415 when isAudio =>
+        'That audio format is not supported. Please try again.',
+      422 when isAudio =>
+        'We could not transcribe that recording. Try speaking clearly and again.',
       422 => 'Please check your message and try again.',
+      502 when isAudio =>
+        'Voice transcription is temporarily unavailable. Please try again.',
       _ => 'MindCare could not reply right now. Please try again.',
     };
   }

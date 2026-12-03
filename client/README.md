@@ -50,6 +50,21 @@ The client reuses the API's returned session ID during the active chat. The
 current backend keeps sessions in memory, so server restarts clear chat history;
 the Flutter app does not persist conversation content locally.
 
+### Voice messages
+
+Tap the microphone in chat, grant microphone access when prompted, stop the
+recording, then choose **Send voice message**. You can discard a take before
+sending it. The app records mono WAV locally for up to two minutes and uploads
+it only after you choose to send. The API sends it to Groq's
+`whisper-large-v3-turbo` speech-to-text endpoint, passes the transcript through
+the normal chat/safety flow, and returns the transcript with the reply. The
+application does not retain the recording; chat text remains subject to the
+backend's in-memory session behavior. The first-use notice explains this flow.
+
+Android and iOS request microphone permission only when recording is started.
+For production, use HTTPS and make sure your privacy notice covers the
+transcription provider's data handling.
+
 ## Project structure
 
 ```text
