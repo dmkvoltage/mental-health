@@ -10,7 +10,13 @@ import '../domain/chat_message.dart';
 import '../domain/chat_stream.dart';
 
 class ChatApiDataSource {
-  const ChatApiDataSource({required this.client, required this.baseUri});
+  const ChatApiDataSource({
+    required this.client,
+    required this.baseUri,
+    this.headers = const {},
+  });
+
+  final Map<String, String> headers;
 
   final http.Client client;
   final Uri baseUri;
@@ -25,7 +31,7 @@ class ChatApiDataSource {
       final response = await client
           .post(
             baseUri.resolve('/api/chat'),
-            headers: const {'content-type': 'application/json'},
+            headers: {...headers, 'content-type': 'application/json'},
             body: jsonEncode(requestBody),
           )
           .timeout(const Duration(seconds: 45));
@@ -59,6 +65,7 @@ class ChatApiDataSource {
       'POST',
       baseUri.resolve('/api/chat/audio'),
     );
+    request.headers.addAll(headers);
     if (sessionId != null) {
       request.fields['session_id'] = sessionId;
     }
@@ -104,6 +111,8 @@ class ChatApiDataSource {
   Stream<ChatStreamEvent> streamMessage(
     String message, {
     String? sessionId,
+    String? replyToMessageId,
+    String? requestId,
     required ChatCancellation cancellation,
   }) {
     final request =
@@ -113,10 +122,16 @@ class ChatApiDataSource {
             abortTrigger: cancellation.whenCancelled,
           )
           ..headers.addAll({
+            ...headers,
             'content-type': 'application/json',
             'accept': 'text/event-stream',
           })
-          ..body = jsonEncode({'message': message, 'session_id': ?sessionId});
+          ..body = jsonEncode({
+            'message': message,
+            'session_id': ?sessionId,
+            'reply_to_message_id': ?replyToMessageId,
+            'request_id': ?requestId,
+          });
     return _readStream(request, cancellation: cancellation);
   }
 
@@ -124,6 +139,8 @@ class ChatApiDataSource {
     Uint8List audio, {
     required String fileName,
     String? sessionId,
+    String? replyToMessageId,
+    String? requestId,
     required ChatCancellation cancellation,
   }) {
     final request =
@@ -132,6 +149,7 @@ class ChatApiDataSource {
             baseUri.resolve('/api/chat/audio'),
             abortTrigger: cancellation.whenCancelled,
           )
+          ..headers.addAll(headers)
           ..fields['stream'] = 'true'
           ..headers['accept'] = 'text/event-stream'
           ..files.add(
@@ -143,6 +161,10 @@ class ChatApiDataSource {
             ),
           );
     if (sessionId != null) request.fields['session_id'] = sessionId;
+    if (replyToMessageId != null) {
+      request.fields['reply_to_message_id'] = replyToMessageId;
+    }
+    if (requestId != null) request.fields['request_id'] = requestId;
     return _readStream(request, cancellation: cancellation, isAudio: true);
   }
 
@@ -197,6 +219,8 @@ class ChatApiDataSource {
               yield ChatStreamStart(
                 value['session_id'] as String,
                 transcript: value['transcript'] as String?,
+                userMessageId: value['user_message_id'] as String?,
+                responseMessageId: value['response_message_id'] as String?,
                 safetyNotice: value['safety_notice'] as bool,
               );
             case 'delta':
@@ -303,7 +327,79 @@ class ChatApiDataSource {
       sources: List.unmodifiable(sources),
       safetyNotice: safetyNotice,
       transcript: transcript as String?,
+      userMessageId: decoded['user_message_id'] as String?,
+      responseMessageId: decoded['response_message_id'] as String?,
     );
+  }
+
+  Future<ChatConversation?> readConversation(String id) async {
+    try {
+      final response = await client
+          .get(baseUri.resolve('/api/sessions/$id'), headers: headers)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode == 404) return null;
+      if (response.statusCode != 200) {
+        throw const ApiException(
+          'Your conversation could not be restored. Please retry.',
+        );
+      }
+      final data =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final messages = <ChatMessage>[];
+      final lookup = <String, ChatMessage>{};
+      for (final raw in data['messages'] as List) {
+        final item = raw as Map<String, dynamic>;
+        final target = lookup[item['reply_to_message_id']];
+        final message = ChatMessage(
+          id: item['message_id'] as String,
+          text: item['content'] as String,
+          role: item['role'] == 'user' ? ChatRole.user : ChatRole.assistant,
+          safetyNotice: item['safety_notice'] as bool? ?? false,
+          sources: (item['sources'] as List? ?? [])
+              .map(
+                (source) => SourceReference(
+                  name: source['source'] as String,
+                  page: source['page'] as int?,
+                ),
+              )
+              .toList(),
+          replyTo: target == null
+              ? null
+              : ChatQuote(
+                  messageId: target.id!,
+                  text: target.text,
+                  role: target.role,
+                ),
+        );
+        messages.add(message);
+        lookup[message.id!] = message;
+      }
+      return ChatConversation(
+        sessionId: data['session_id'] as String,
+        messages: messages,
+      );
+    } catch (_) {
+      throw const ApiException(
+        'Your conversation could not be restored. Check your connection and retry.',
+      );
+    }
+  }
+
+  Future<void> deleteConversation(String id) async {
+    try {
+      final response = await client
+          .delete(baseUri.resolve('/api/sessions/$id'), headers: headers)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 204 && response.statusCode != 404) {
+        throw const ApiException(
+          'Your conversation could not be deleted. Please retry.',
+        );
+      }
+    } catch (_) {
+      throw const ApiException(
+        'Your conversation could not be deleted. Check your connection and retry.',
+      );
+    }
   }
 
   String _messageForStatus(int statusCode, {bool isAudio = false}) {

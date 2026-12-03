@@ -17,12 +17,23 @@ abstract interface class StreamingChatRepository implements ChatRepository {
   Stream<ChatStreamEvent> streamMessage(
     String message, {
     String? sessionId,
+    String? replyToMessageId,
+    String? requestId,
     required ChatCancellation cancellation,
   });
   Stream<ChatStreamEvent> streamAudio(
     Uint8List audio, {
     required String fileName,
     String? sessionId,
+    String? replyToMessageId,
+    String? requestId,
     required ChatCancellation cancellation,
   });
+}
+
+abstract interface class ConversationRepository
+    implements StreamingChatRepository {
+  Future<ChatConversation?> restoreConversation();
+  Future<void> rememberSession(String? sessionId);
+  Future<void> forgetConversation(String sessionId);
 }

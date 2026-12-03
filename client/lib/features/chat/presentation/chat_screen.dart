@@ -10,6 +10,7 @@ import '../../../app/app_theme.dart';
 import '../data/recording_storage/recording_storage.dart';
 import 'chat_controller.dart';
 import 'widgets/chat_message_bubble.dart';
+import '../domain/chat_message.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({this.embedded = false, super.key});
@@ -23,6 +24,7 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final _textController = TextEditingController();
+  final _inputFocus = FocusNode();
   final _scrollController = ScrollController();
   final _composerKey = GlobalKey<_MessageComposerState>();
   String _lastContent = '';
@@ -38,6 +40,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _textController.dispose();
+    _inputFocus.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -51,6 +54,34 @@ class _ChatScreenState extends State<ChatScreen> {
     _followLatest = true;
     _textController.clear();
     unawaited(context.read<ChatController>().sendMessage(text));
+  }
+
+  void _replyTo(ChatController controller, ChatMessage message) {
+    controller.replyTo(message);
+    _inputFocus.requestFocus();
+  }
+
+  Future<void> _forgetConversation(ChatController controller) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Forget this conversation?'),
+        content: const Text(
+          'This deletes this conversation and its memory from the server. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Forget conversation'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await controller.forgetConversation();
   }
 
   void _retry(ChatController controller) {
@@ -129,11 +160,23 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           IconButton(
             tooltip: 'Start a new conversation',
-            onPressed: controller.isSending
+            onPressed: controller.isSending || controller.isRestoring
                 ? null
                 : controller.startNewConversation,
             icon: const Icon(Icons.add_comment_outlined),
           ),
+          if (controller.canForgetConversation)
+            PopupMenuButton<String>(
+              tooltip: 'Conversation options',
+              onSelected: (_) => unawaited(_forgetConversation(controller)),
+              enabled: !controller.isSending && !controller.isRestoring,
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'forget',
+                  child: Text('Forget conversation'),
+                ),
+              ],
+            ),
           const SizedBox(width: 8),
         ],
       ),
@@ -143,71 +186,113 @@ class _ChatScreenState extends State<ChatScreen> {
           return Column(
             children: [
               if (!compact) const _ChatDisclaimer(),
+              if (controller.isRestoring)
+                const LinearProgressIndicator(minHeight: 2),
               Expanded(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 850),
-                    child: NotificationListener<UserScrollNotification>(
-                      onNotification: (notification) {
-                        if (notification.direction != ScrollDirection.forward &&
-                            notification.metrics.extentAfter < 80) {
-                          if (!_followLatest) {
-                            setState(() => _followLatest = true);
-                          }
-                        } else if (notification.direction ==
-                            ScrollDirection.forward) {
-                          if (_followLatest) {
-                            setState(() => _followLatest = false);
-                          }
-                        }
-                        return false;
-                      },
-                      child: ListView.builder(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.manual,
-                        controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
-                        itemCount:
-                            messages.length +
-                            (waiting ? 1 : 0) +
-                            (messages.length == 1 ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (messages.length == 1 && index == 0) {
-                            return _ConversationStarter(
-                              onPromptSelected: (prompt) =>
-                                  unawaited(controller.sendMessage(prompt)),
-                            );
-                          }
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 850),
+                        child: NotificationListener<UserScrollNotification>(
+                          onNotification: (notification) {
+                            if (notification.direction !=
+                                    ScrollDirection.forward &&
+                                notification.metrics.extentAfter < 80) {
+                              if (!_followLatest) {
+                                setState(() => _followLatest = true);
+                              }
+                            } else if (notification.direction ==
+                                ScrollDirection.forward) {
+                              if (_followLatest) {
+                                setState(() => _followLatest = false);
+                              }
+                            }
+                            return false;
+                          },
+                          child: ListView.builder(
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.manual,
+                            controller: _scrollController,
+                            padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
+                            itemCount:
+                                messages.length +
+                                (waiting ? 1 : 0) +
+                                (messages.length == 1 ? 1 : 0),
+                            itemBuilder: (context, index) {
+                              if (messages.length == 1 && index == 0) {
+                                return _ConversationStarter(
+                                  onPromptSelected: (prompt) =>
+                                      unawaited(controller.sendMessage(prompt)),
+                                );
+                              }
 
-                          final messageIndex =
-                              index - (messages.length == 1 ? 1 : 0);
-                          if (messageIndex >= messages.length) {
-                            return _TypingIndicator(
-                              isTranscribing:
-                                  _composerKey.currentState?.isPreparingAudio ??
-                                  false,
-                            );
-                          }
-                          return ChatMessageBubble(
-                            key: ValueKey(
-                              '${messages[messageIndex].role}-$index',
-                            ),
-                            message: messages[messageIndex],
-                          );
-                        },
+                              final messageIndex =
+                                  index - (messages.length == 1 ? 1 : 0);
+                              if (messageIndex >= messages.length) {
+                                return _TypingIndicator(
+                                  isTranscribing:
+                                      _composerKey
+                                          .currentState
+                                          ?.isPreparingAudio ??
+                                      false,
+                                );
+                              }
+                              return ChatMessageBubble(
+                                key: ValueKey(
+                                  '${messages[messageIndex].role}-$index',
+                                ),
+                                message: messages[messageIndex],
+                                onReply:
+                                    controller.isSending ||
+                                        messages[messageIndex].id == null ||
+                                        messages[messageIndex].interrupted
+                                    ? null
+                                    : () => _replyTo(
+                                        controller,
+                                        messages[messageIndex],
+                                      ),
+                              );
+                            },
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    if (!_followLatest)
+                      Positioned(
+                        right: 18,
+                        bottom: 8,
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            backgroundColor: Colors.transparent,
+                            foregroundColor: AppTheme.forest,
+                            textStyle: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              shadows: [
+                                Shadow(color: Colors.white, blurRadius: 5),
+                              ],
+                            ),
+                          ),
+                          onPressed: () {
+                            setState(() => _followLatest = true);
+                            _scrollToLatest();
+                          },
+                          icon: const Icon(
+                            Icons.arrow_downward_rounded,
+                            size: 16,
+                          ),
+                          label: const Text('Jump to latest'),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              if (!_followLatest)
-                TextButton.icon(
-                  onPressed: () {
-                    setState(() => _followLatest = true);
-                    _scrollToLatest();
-                  },
-                  icon: const Icon(Icons.arrow_downward_rounded, size: 16),
-                  label: const Text('Jump to latest'),
+              if (controller.memoryWarning != null)
+                _ChatError(
+                  message: controller.memoryWarning!,
+                  onRetry: () => unawaited(controller.retrySavingMemory()),
+                  retryLabel: 'Retry',
                 ),
               if (controller.error != null)
                 _ChatError(
@@ -220,15 +305,25 @@ class _ChatScreenState extends State<ChatScreen> {
                       ? 'Send again'
                       : 'Retry',
                 ),
-              _MessageComposer(
-                key: _composerKey,
-                compact: compact,
-                controller: _textController,
-                isSending: controller.isSending,
-                onSend: _sendMessage,
-                onStopResponse: controller.stopResponse,
-                onSendAudio: (bytes) =>
-                    controller.sendAudio(bytes, fileName: 'recording.wav'),
+              if (controller.replyTarget != null)
+                _ReplyPreview(
+                  quote: controller.replyTarget!,
+                  onCancel: controller.cancelReply,
+                  compact: compact,
+                ),
+              IgnorePointer(
+                ignoring: controller.isRestoring,
+                child: _MessageComposer(
+                  key: _composerKey,
+                  compact: compact,
+                  controller: _textController,
+                  focusNode: _inputFocus,
+                  isSending: controller.isSending,
+                  onSend: _sendMessage,
+                  onStopResponse: controller.stopResponse,
+                  onSendAudio: (bytes) =>
+                      controller.sendAudio(bytes, fileName: 'recording.wav'),
+                ),
               ),
             ],
           );
@@ -236,6 +331,65 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
+}
+
+class _ReplyPreview extends StatelessWidget {
+  const _ReplyPreview({
+    required this.quote,
+    required this.onCancel,
+    required this.compact,
+  });
+  final ChatQuote quote;
+  final VoidCallback onCancel;
+  final bool compact;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 4, 10, 0),
+    child: Row(
+      children: [
+        const Icon(Icons.reply_rounded, size: 18, color: AppTheme.forest),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.only(left: 10),
+            decoration: const BoxDecoration(
+              border: Border(
+                left: BorderSide(color: AppTheme.forest, width: 3),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Replying to ${quote.author}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.forest,
+                  ),
+                ),
+                Text(
+                  quote.text,
+                  maxLines: compact ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.mutedInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Cancel reply',
+          onPressed: onCancel,
+          icon: const Icon(Icons.close_rounded, size: 18),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ChatDisclaimer extends StatelessWidget {
@@ -405,6 +559,7 @@ class _ChatError extends StatelessWidget {
 class _MessageComposer extends StatefulWidget {
   const _MessageComposer({
     required this.compact,
+    required this.focusNode,
     required this.controller,
     required this.isSending,
     required this.onSend,
@@ -414,6 +569,7 @@ class _MessageComposer extends StatefulWidget {
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final bool compact;
   final bool isSending;
   final VoidCallback onSend;
@@ -724,6 +880,7 @@ class _MessageComposerState extends State<_MessageComposer> {
                 else
                   _TextComposer(
                     compact: widget.compact,
+                    focusNode: widget.focusNode,
                     controller: widget.controller,
                     isSending: widget.isSending,
                     isStarting: _isStartingRecording,
@@ -781,6 +938,7 @@ class _MessageComposerState extends State<_MessageComposer> {
 class _TextComposer extends StatelessWidget {
   const _TextComposer({
     required this.compact,
+    required this.focusNode,
     required this.controller,
     required this.isSending,
     required this.isStarting,
@@ -790,6 +948,7 @@ class _TextComposer extends StatelessWidget {
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final bool compact;
   final bool isSending;
   final bool isStarting;
@@ -820,6 +979,7 @@ class _TextComposer extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
               enabled: !isStarting,
               onEditingComplete: () {},
               minLines: 1,

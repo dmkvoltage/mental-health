@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/network/api_exception.dart';
@@ -6,7 +8,9 @@ import '../domain/chat_repository.dart';
 import '../domain/chat_stream.dart';
 
 class ChatController extends ChangeNotifier {
-  ChatController(this._repository);
+  ChatController(this._repository) {
+    if (_repository is ConversationRepository) unawaited(restoreConversation());
+  }
   final ChatRepository _repository;
   static const _greeting = ChatMessage(
     text: "Hi, I’m Mira. I’m here to listen. What’s on your mind today?",
@@ -15,12 +19,133 @@ class ChatController extends ChangeNotifier {
   final List<ChatMessage> _messages = [_greeting];
   String? _sessionId;
   String? _pendingMessage;
+  String? _pendingRequestId;
+  static String _requestId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
   String? _error;
   bool _isSending = false;
   bool _disposed = false;
   int _operation = 0;
   int? _responseIndex;
   ChatCancellation? _cancellation;
+  ChatQuote? _replyTarget;
+  ChatQuote? _pendingQuote;
+  bool _isRestoring = false;
+  bool _restoreFailed = false;
+  String? _memoryWarning;
+  String? get memoryWarning => _memoryWarning;
+  bool get isRestoring => _isRestoring;
+  ChatQuote? get replyTarget => _replyTarget;
+  bool get canForgetConversation =>
+      _sessionId != null && _repository is ConversationRepository;
+
+  void replyTo(ChatMessage message) {
+    if (_isSending ||
+        _isRestoring ||
+        message.id == null ||
+        message.isStreaming ||
+        message.interrupted) {
+      return;
+    }
+    _replyTarget = ChatQuote(
+      messageId: message.id!,
+      text: message.text,
+      role: message.role,
+    );
+    notifyListeners();
+  }
+
+  void cancelReply() {
+    _replyTarget = null;
+    notifyListeners();
+  }
+
+  Future<void> restoreConversation() async {
+    final repository = _repository;
+    if (repository is! ConversationRepository || _isSending || _isRestoring) {
+      return;
+    }
+    _isRestoring = true;
+    final operation = ++_operation;
+    try {
+      final conversation = await repository.restoreConversation();
+      if (_disposed || operation != _operation) return;
+      _sessionId = conversation?.sessionId;
+      _messages
+        ..clear()
+        ..add(_greeting);
+      if (conversation != null) _messages.addAll(conversation.messages);
+      if (conversation == null) await repository.rememberSession(null);
+      _restoreFailed = false;
+      _error = null;
+    } catch (_) {
+      if (!_disposed && operation == _operation) {
+        _restoreFailed = true;
+        _error =
+            'Your conversation could not be restored. Check your connection and retry.';
+      }
+    } finally {
+      if (!_disposed && operation == _operation) {
+        _isRestoring = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _remember(String? sessionId) async {
+    final repository = _repository;
+    if (repository is! ConversationRepository) return;
+    try {
+      await repository.rememberSession(sessionId);
+      if (!_disposed) _memoryWarning = null;
+    } catch (_) {
+      if (!_disposed) {
+        _memoryWarning =
+            'This conversation could not be saved on this device. Keep the app open and retry.';
+      }
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> retrySavingMemory() => _remember(_sessionId);
+
+  Future<bool> forgetConversation() async {
+    final repository = _repository;
+    final sessionId = _sessionId;
+    if (repository is! ConversationRepository ||
+        sessionId == null ||
+        _isSending ||
+        _isRestoring) {
+      return false;
+    }
+    _isRestoring = true;
+    notifyListeners();
+    try {
+      await repository.forgetConversation(sessionId);
+      if (_disposed) return true;
+      startNewConversation();
+      return true;
+    } catch (_) {
+      if (!_disposed) {
+        _error = 'Your conversation could not be deleted. Please try again.';
+      }
+      return false;
+    } finally {
+      if (!_disposed) {
+        _isRestoring = false;
+        notifyListeners();
+      }
+    }
+  }
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);
   bool get isSending => _isSending;
@@ -29,23 +154,37 @@ class ChatController extends ChangeNotifier {
 
   Future<void> sendMessage(String input) async {
     final message = input.trim();
-    if (message.isEmpty || _isSending) return;
+    if (message.isEmpty || _isSending || _isRestoring || _restoreFailed) return;
     _responseIndex = null;
+    _pendingRequestId = _requestId();
     _pendingMessage = message;
-    _messages.add(ChatMessage(text: message, role: ChatRole.user));
+    _pendingQuote = _replyTarget;
+    _replyTarget = null;
+    _messages.add(
+      ChatMessage(text: message, role: ChatRole.user, replyTo: _pendingQuote),
+    );
     await _submit(message);
   }
 
   Future<void> retryLastMessage() async {
-    if (_pendingMessage == null || _isSending) return;
+    if (_restoreFailed) {
+      await restoreConversation();
+      return;
+    }
+    if (_pendingMessage == null || _isSending || _isRestoring) return;
     if (_responseIndex != null) _messages.removeAt(_responseIndex!);
     _responseIndex = null;
     await _submit(_pendingMessage!);
   }
 
   Future<bool> sendAudio(Uint8List audio, {required String fileName}) async {
-    if (audio.isEmpty || _isSending) return false;
+    if (audio.isEmpty || _isSending || _isRestoring || _restoreFailed) {
+      return false;
+    }
     _pendingMessage = null;
+    _pendingRequestId = _requestId();
+    _pendingQuote = _replyTarget;
+    _replyTarget = null;
     _responseIndex = null;
     return _submit(null, audio: audio, fileName: fileName);
   }
@@ -62,12 +201,21 @@ class ChatController extends ChangeNotifier {
     _error = null;
     notifyListeners();
     bool transcriptAdded = false;
+    int? userIndex = audio == null ? _messages.length - 1 : null;
+    String? responseMessageId;
     void addTranscript(String? transcript) {
       if (audio == null || transcriptAdded) return;
       if (transcript == null || transcript.trim().isEmpty) {
         throw const ApiException('No speech was detected. Please try again.');
       }
-      _messages.add(ChatMessage(text: transcript, role: ChatRole.user));
+      userIndex = _messages.length;
+      _messages.add(
+        ChatMessage(
+          text: transcript,
+          role: ChatRole.user,
+          replyTo: _pendingQuote,
+        ),
+      );
       // After transcription, retries use text so the voice turn is never duplicated.
       _pendingMessage = transcript;
       transcriptAdded = true;
@@ -76,7 +224,13 @@ class ChatController extends ChangeNotifier {
     void complete(ChatReply reply) {
       _sessionId = reply.sessionId;
       addTranscript(reply.transcript);
+      if (userIndex != null) {
+        _messages[userIndex!] = _messages[userIndex!].copyWith(
+          id: reply.userMessageId,
+        );
+      }
       final response = ChatMessage(
+        id: reply.responseMessageId,
         text: reply.response,
         role: ChatRole.assistant,
         sources: reply.sources,
@@ -98,12 +252,16 @@ class ChatController extends ChangeNotifier {
             ? repository.streamMessage(
                 message!,
                 sessionId: _sessionId,
+                replyToMessageId: _pendingQuote?.messageId,
+                requestId: _pendingRequestId,
                 cancellation: cancellation,
               )
             : repository.streamAudio(
                 audio,
                 fileName: fileName!,
                 sessionId: _sessionId,
+                replyToMessageId: _pendingQuote?.messageId,
+                requestId: _pendingRequestId,
                 cancellation: cancellation,
               );
         bool finished = false;
@@ -115,6 +273,14 @@ class ChatController extends ChangeNotifier {
               _sessionId = event.sessionId;
               safetyNotice = event.safetyNotice;
               addTranscript(event.transcript);
+              responseMessageId = event.responseMessageId;
+              if (userIndex != null) {
+                _messages[userIndex!] = _messages[userIndex!].copyWith(
+                  id: event.userMessageId,
+                );
+              }
+              await _remember(_sessionId);
+              if (_disposed || operation != _operation) return transcriptAdded;
             case ChatStreamDelta():
               if (event.text.isEmpty) continue;
               final index = _responseIndex;
@@ -122,6 +288,7 @@ class ChatController extends ChangeNotifier {
                   ? event.text
                   : _messages[index].text + event.text;
               final response = ChatMessage(
+                id: responseMessageId,
                 text: text,
                 role: ChatRole.assistant,
                 isStreaming: true,
@@ -155,6 +322,7 @@ class ChatController extends ChangeNotifier {
         if (_disposed || operation != _operation) return transcriptAdded;
         complete(reply);
       }
+      await _remember(_sessionId);
       return true;
     } on ApiException catch (exception) {
       if (!_disposed && operation == _operation) _error = exception.message;
@@ -179,12 +347,7 @@ class ChatController extends ChangeNotifier {
     final index = _responseIndex;
     if (index == null || !_messages[index].isStreaming) return;
     final response = _messages[index];
-    _messages[index] = ChatMessage(
-      text: response.text,
-      role: ChatRole.assistant,
-      safetyNotice: response.safetyNotice,
-      interrupted: true,
-    );
+    _messages[index] = response.copyWith(isStreaming: false, interrupted: true);
   }
 
   void stopResponse() {
@@ -201,6 +364,12 @@ class ChatController extends ChangeNotifier {
 
   void startNewConversation() {
     stopResponse();
+    ++_operation;
+    _isRestoring = false;
+    _restoreFailed = false;
+    _replyTarget = null;
+    _pendingQuote = null;
+    unawaited(_remember(null));
     _sessionId = null;
     _pendingMessage = null;
     _responseIndex = null;

@@ -19,9 +19,13 @@ class ChatStreamStart extends ChatStreamEvent {
     this.sessionId, {
     this.transcript,
     this.safetyNotice = false,
+    this.userMessageId,
+    this.responseMessageId,
   });
   final String sessionId;
   final String? transcript;
+  final String? userMessageId;
+  final String? responseMessageId;
   final bool safetyNotice;
 }
 

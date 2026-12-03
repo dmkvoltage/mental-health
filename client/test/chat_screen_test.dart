@@ -37,6 +37,8 @@ class _ChatRepository implements ChatRepository {
     return ChatReply(
       sessionId: 'session-1',
       response: response,
+      userMessageId: 'user-1',
+      responseMessageId: 'mira-1',
       sources: const [],
       safetyNotice: false,
     );
@@ -50,6 +52,8 @@ class _StreamingRepository extends _ChatRepository
   Stream<ChatStreamEvent> streamMessage(
     String message, {
     String? sessionId,
+    String? replyToMessageId,
+    String? requestId,
     required ChatCancellation cancellation,
   }) => events.stream;
   @override
@@ -57,11 +61,48 @@ class _StreamingRepository extends _ChatRepository
     Uint8List audio, {
     required String fileName,
     String? sessionId,
+    String? replyToMessageId,
+    String? requestId,
     required ChatCancellation cancellation,
   }) => events.stream;
 }
 
 void main() {
+  testWidgets(
+    'quoted replies show a cancellable preview and keep the quote on the sent message',
+    (tester) async {
+      final controller = ChatController(_ChatRepository());
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const MaterialApp(home: ChatScreen()),
+        ),
+      );
+      await tester.tap(find.text('I feel stressed'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Reply to Mira'));
+      await tester.pumpAndSettle();
+      expect(find.text('Replying to Mira'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.tap(find.byTooltip('Cancel reply'));
+      await tester.pumpAndSettle();
+      expect(find.text('Replying to Mira'), findsNothing);
+      await tester.tap(find.byTooltip('Reply to Mira'));
+      await tester.enterText(find.byType(TextField), 'Can you explain this?');
+      await tester.tap(find.byTooltip('Send message'));
+      await tester.pumpAndSettle();
+      final sent = controller.messages.firstWhere(
+        (message) => message.text == 'Can you explain this?',
+      );
+      expect(sent.replyTo!.messageId, 'mira-1');
+      expect(sent.replyTo!.text, 'A gentle response.');
+      expect(controller.replyTarget, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
+
   testWidgets(
     'reading older text and drafting stays stable while new tokens arrive',
     (tester) async {
@@ -92,6 +133,7 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
       expect(find.byTooltip('Stop generating'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'My next thought');
+      final listHeight = tester.getSize(find.byType(ListView)).height;
       await tester.drag(find.byType(ListView), const Offset(0, 200));
       await tester.pumpAndSettle();
       final scrollable = tester.state<ScrollableState>(
@@ -152,10 +194,19 @@ void main() {
       await tester.tap(find.byTooltip('Send message'));
       await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
+      final listHeight = tester.getSize(find.byType(ListView)).height;
       await tester.drag(find.byType(ListView), const Offset(0, 200));
       await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
       expect(find.text('Jump to latest'), findsOneWidget);
+      expect(tester.getSize(find.byType(ListView)).height, listHeight);
+      expect(
+        find.ancestor(
+          of: find.text('Jump to latest'),
+          matching: find.byType(Positioned),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

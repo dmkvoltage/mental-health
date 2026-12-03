@@ -16,15 +16,21 @@ class StreamRepository implements StreamingChatRepository {
   ChatCancellation? cancellation;
   String? lastSession;
   String? lastMessage;
+  String? lastQuoteId;
+  String? lastRequestId;
   @override
   Stream<ChatStreamEvent> streamMessage(
     String message, {
     String? sessionId,
+    String? replyToMessageId,
+    String? requestId,
     required ChatCancellation cancellation,
   }) {
     this.cancellation = cancellation;
     lastSession = sessionId;
     lastMessage = message;
+    lastQuoteId = replyToMessageId;
+    lastRequestId = requestId;
     final stream = StreamController<ChatStreamEvent>();
     streams.add(stream);
     return stream.stream;
@@ -35,6 +41,8 @@ class StreamRepository implements StreamingChatRepository {
     Uint8List audio, {
     required String fileName,
     String? sessionId,
+    String? replyToMessageId,
+    String? requestId,
     required ChatCancellation cancellation,
   }) =>
       streamMessage('voice', sessionId: sessionId, cancellation: cancellation);

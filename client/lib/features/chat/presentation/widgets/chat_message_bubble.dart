@@ -5,9 +5,10 @@ import '../../../../app/app_theme.dart';
 import '../../domain/chat_message.dart';
 
 class ChatMessageBubble extends StatelessWidget {
-  const ChatMessageBubble({required this.message, super.key});
+  const ChatMessageBubble({required this.message, this.onReply, super.key});
 
   final ChatMessage message;
+  final VoidCallback? onReply;
 
   @override
   Widget build(BuildContext context) {
@@ -56,16 +57,94 @@ class ChatMessageBubble extends StatelessWidget {
                           ? null
                           : Border.all(color: const Color(0xFFE8ECE9)),
                     ),
-                    child: SelectionArea(
-                      child: Text(
-                        message.text,
-                        textAlign: TextAlign.left,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: isUser ? Colors.white : AppTheme.ink,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (message.replyTo != null)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isUser
+                                  ? Colors.white.withValues(alpha: .14)
+                                  : AppTheme.mint,
+                              border: Border(
+                                left: BorderSide(
+                                  color: isUser
+                                      ? Colors.white70
+                                      : AppTheme.forest,
+                                  width: 3,
+                                ),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  message.replyTo!.author,
+                                  style: TextStyle(
+                                    color: isUser
+                                        ? Colors.white
+                                        : AppTheme.forest,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                Text(
+                                  message.replyTo!.text,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isUser
+                                        ? Colors.white
+                                        : AppTheme.mutedInk,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        SelectionArea(
+                          contextMenuBuilder: (context, state) =>
+                              AdaptiveTextSelectionToolbar.buttonItems(
+                                anchors: state.contextMenuAnchors,
+                                buttonItems: [
+                                  ...state.contextMenuButtonItems,
+                                  if (onReply != null)
+                                    ContextMenuButtonItem(
+                                      label: 'Reply',
+                                      onPressed: () {
+                                        state.hideToolbar();
+                                        onReply!();
+                                      },
+                                    ),
+                                ],
+                              ),
+                          child: Text(
+                            message.text,
+                            textAlign: TextAlign.left,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  color: isUser ? Colors.white : AppTheme.ink,
+                                ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
+                  if (isUser && onReply != null)
+                    IconButton(
+                      tooltip: 'Reply to message',
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 17,
+                      onPressed: onReply,
+                      icon: const Icon(Icons.reply_rounded),
+                    ),
                   if (!isUser)
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -101,6 +180,14 @@ class ChatMessageBubble extends StatelessWidget {
                               }
                             },
                           ),
+                          if (onReply != null)
+                            IconButton(
+                              tooltip: 'Reply to Mira',
+                              visualDensity: VisualDensity.compact,
+                              iconSize: 17,
+                              onPressed: onReply,
+                              icon: const Icon(Icons.reply_rounded),
+                            ),
                           if (message.interrupted)
                             const Text(
                               'Response stopped',
