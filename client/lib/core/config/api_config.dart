@@ -9,12 +9,12 @@ abstract final class ApiConfig {
     }
 
     if (kIsWeb) {
-      return Uri.parse('http://localhost:8000');
+      return Uri.parse('https://elba-submedial-kneelingly.ngrok-free.dev');
     }
 
     return switch (defaultTargetPlatform) {
-      TargetPlatform.android => Uri.parse('http://10.0.2.2:8000'),
-      _ => Uri.parse('http://127.0.0.1:8000'),
+      TargetPlatform.android => Uri.parse('https://elba-submedial-kneelingly.ngrok-free.dev'),
+      _ => Uri.parse('https://elba-submedial-kneelingly.ngrok-free.dev'),
     };
   }
 }
