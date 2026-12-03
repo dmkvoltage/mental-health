@@ -65,10 +65,12 @@ def _source_documents(result: ChatResult) -> list[SourceDocument]:
 
 
 async def _reply(
-    chat_service: ChatService, session: ChatSession, message: str
+    chat_service: ChatService, session: ChatSession, message: str, reply_to_message_id: UUID | None = None, request_id: UUID | None = None
 ) -> ChatResult:
     try:
-        return await chat_service.reply(session, message)
+        return await chat_service.reply(session, message, reply_to_message_id=reply_to_message_id, request_id=request_id)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     except ChatGenerationError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
@@ -80,12 +82,14 @@ async def send_message(
     session_service: SessionService = Depends(get_session_service),
 ) -> ChatResponse:
     session = _resolve_session(payload.session_id, session_service)
-    result = await _reply(chat_service, session, payload.message)
+    result = await _reply(chat_service, session, payload.message, payload.reply_to_message_id, payload.request_id)
     return ChatResponse(
         session_id=session.session_id,
         response=result.response,
         sources=_source_documents(result),
         safety_notice=result.safety_notice,
+        user_message_id=result.user_message_id,
+        response_message_id=result.response_message_id,
     )
 
 
@@ -95,11 +99,17 @@ def _stream_response(
     message: str,
     *,
     transcript: str | None = None,
+    reply_to_message_id: UUID | None = None,
+    request_id: UUID | None = None,
 ) -> StreamingResponse:
+    try:
+        chat_service.validate_reply_target(session, reply_to_message_id)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     async def events() -> AsyncIterator[str]:
         try:
             async with aclosing(
-                chat_service.stream_reply(session, message, transcript=transcript)
+                chat_service.stream_reply(session, message, transcript=transcript, reply_to_message_id=reply_to_message_id, request_id=request_id)
             ) as stream:
                 async for event in stream:
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
@@ -124,7 +134,7 @@ async def stream_message(
     session_service: SessionService = Depends(get_session_service),
 ) -> StreamingResponse:
     session = _resolve_session(payload.session_id, session_service)
-    return _stream_response(chat_service, session, payload.message)
+    return _stream_response(chat_service, session, payload.message, reply_to_message_id=payload.reply_to_message_id, request_id=payload.request_id)
 
 
 @router.post("/audio", response_model=AudioChatResponse)
@@ -132,6 +142,8 @@ async def send_audio_message(
     audio: UploadFile = File(...),
     session_id: UUID | None = Form(default=None),
     stream: bool = Form(default=False),
+    reply_to_message_id: UUID | None = Form(default=None),
+    request_id: UUID | None = Form(default=None),
     chat_service: ChatService = Depends(get_chat_service),
     session_service: SessionService = Depends(get_session_service),
     transcription_service: AudioTranscriptionService = Depends(
@@ -204,12 +216,14 @@ async def send_audio_message(
     if session is None:
         session = session_service.create()
     if stream:
-        return _stream_response(chat_service, session, transcript, transcript=transcript)
-    result = await _reply(chat_service, session, transcript)
+        return _stream_response(chat_service, session, transcript, transcript=transcript, reply_to_message_id=reply_to_message_id, request_id=request_id)
+    result = await _reply(chat_service, session, transcript, reply_to_message_id, request_id)
     return AudioChatResponse(
         session_id=session.session_id,
         response=result.response,
         sources=_source_documents(result),
         safety_notice=result.safety_notice,
+        user_message_id=result.user_message_id,
+        response_message_id=result.response_message_id,
         transcript=transcript,
     )

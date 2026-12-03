@@ -8,6 +8,8 @@ MAX_MESSAGE_LENGTH = 4000
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_LENGTH)
     session_id: UUID | None = None
+    reply_to_message_id: UUID | None = None
+    request_id: UUID | None = None
 
     @field_validator("message")
     @classmethod
@@ -27,6 +29,8 @@ class ChatResponse(BaseModel):
     response: str
     sources: list[SourceDocument]
     safety_notice: bool
+    user_message_id: UUID | None = None
+    response_message_id: UUID | None = None
 
 
 class AudioChatResponse(ChatResponse):

@@ -47,6 +47,7 @@ def api_client(monkeypatch: pytest.MonkeyPatch):
     knowledge_base = StubKnowledgeBase()
     transcription_service = StubAudioTranscriptionService()
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("CHAT_DATABASE_PATH", ":memory:")
     monkeypatch.setattr(
         app_module,
         "build_knowledge_base",

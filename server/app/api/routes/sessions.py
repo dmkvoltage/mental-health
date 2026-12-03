@@ -29,6 +29,10 @@ def _session_detail(session: ChatSession) -> SessionDetail:
                 role=message.role,
                 content=message.content,
                 created_at=message.created_at,
+                message_id=message.message_id,
+                reply_to_message_id=message.reply_to_message_id,
+                sources=[{"source": item.source, "page": item.page} for item in message.sources],
+                safety_notice=message.safety_notice,
             )
             for message in session.messages
         ],

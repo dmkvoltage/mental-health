@@ -18,6 +18,8 @@ class Settings:
     data_dir: Path
     vector_db_dir: Path
     groq_model: str = DEFAULT_GROQ_MODEL
+    chat_context_max_bytes: int = 98304
+    chat_database_path: Path | None = None
 
 
 def get_settings() -> Settings:
@@ -31,6 +33,8 @@ def get_settings() -> Settings:
         ),
         data_dir=PROJECT_ROOT / "data",
         vector_db_dir=PROJECT_ROOT / VECTOR_DB_DIRECTORY_NAME,
+        chat_context_max_bytes=max(8192, min(120000, int(os.getenv("CHAT_CONTEXT_MAX_BYTES", "98304")))),
+        chat_database_path=Path(os.getenv("CHAT_DATABASE_PATH", str(PROJECT_ROOT / "storage" / "conversations.sqlite3"))),
         groq_model=(
             os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
         ),
