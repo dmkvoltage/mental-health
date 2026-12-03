@@ -80,7 +80,7 @@ ormsgpack==1.13.1
 overrides==7.7.0
 packaging==24.2
 pillow==13.0.0
-posthog==8.3.0
+posthog==5.4.0
 propcache==0.5.4
 protobuf==7.36.2
 pybase64==1.5.2

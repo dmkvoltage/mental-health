@@ -20,6 +20,7 @@ dist/
 
 # Generated vector database
 /server/vector_db_dir/
+/server/vector_db_baai_bge_base_en_v1_5/
 
 # Test and analysis output
 .pytest_cache/

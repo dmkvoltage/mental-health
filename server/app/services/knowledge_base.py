@@ -28,6 +28,7 @@ class KnowledgeBase:
         from langchain.prompts import PromptTemplate
         from langchain_chroma import Chroma
         from langchain_groq import ChatGroq
+        from chromadb.config import Settings as ChromaSettings
 
         database_path = settings.vector_db_dir / "chroma.sqlite3"
         if not database_path.is_file():
@@ -46,7 +47,13 @@ class KnowledgeBase:
         vectorstore = Chroma(
             persist_directory=str(settings.vector_db_dir),
             embedding_function=embeddings,
+            client_settings=ChromaSettings(anonymized_telemetry=False),
         )
+        if not vectorstore.get(include=["metadatas"])["ids"]:
+            raise RuntimeError(
+                "The BAAI/bge-base-en-v1.5 vector database is empty. Run "
+                "`python -m scripts.build_vector_store` to index the PDFs."
+            )
         llm = ChatGroq(model=MODEL_NAME, temperature=0)
         prompt = PromptTemplate(
             template=f"""{SYSTEM_PROMPT}

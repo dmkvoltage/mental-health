@@ -45,7 +45,7 @@ server/
     build_vector_store.py
   tests/
   data/             Source PDFs
-  vector_db_dir/    Generated locally; excluded from Git
+  vector_db_baai_bge_base_en_v1_5/  BGE index, generated locally and Git-ignored
   requirements.txt
   .env.example
 client/
@@ -68,7 +68,7 @@ Routes handle HTTP concerns; services implement application behavior. The client
   - **langchain-huggingface==0.0.3**: For integrating HuggingFace models.
   - **langchain-groq==0.1.9**
 
-- **HuggingFaceEmbeddings**: For embedding mental health documents and improving data retrieval.
+- **BAAI/bge-base-en-v1.5**: English sentence-embedding model used for document indexing and query retrieval. Embeddings are normalized before storage and search.
 - **PyPDF2**: For reading and extracting content from mental health-related PDFs.
 - **fpdf2**: For exporting a conversation as a PDF.
 - **python-dotenv**: For loading local environment configuration.
@@ -107,13 +107,13 @@ If you find this project helpful, please consider giving it a star! Contribution
 2. Set `GROQ_API_KEY` to your Groq API key.
 3. Set `CORS_ORIGINS` to a comma-separated list of trusted browser frontend origins. Native mobile apps do not use browser CORS.
 
-The vector database is generated locally and excluded from Git. If it is missing (for example, after a fresh clone), build it once from the PDFs in `data/`:
+The BGE vector database is generated locally at `server/vector_db_baai_bge_base_en_v1_5/` and excluded from Git. If it is missing (for example, after a fresh clone or an embedding-model change), build it from the PDFs in `data/`:
 
 ```bash
 python -m scripts.build_vector_store
 ```
 
-Do not rerun the index builder against an existing database for routine startup; it can append duplicate or stale chunks.
+The prior `server/vector_db_dir/` index is left untouched when switching to BGE; it uses a different embedding model and cannot be reused. The builder is safe to rerun: it reuses exact matching chunks, embeds only new or changed chunks, and removes obsolete chunks and duplicates. If the `data/` directory contains no PDFs, it leaves the existing index unchanged. Chroma telemetry is disabled, and `posthog` is pinned to the API version compatible with the project's Chroma release.
 
 ### **Running the API**
 
