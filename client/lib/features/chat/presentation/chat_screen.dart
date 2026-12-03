@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:record/record.dart';
 
@@ -24,7 +25,15 @@ class _ChatScreenState extends State<ChatScreen> {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
   final _composerKey = GlobalKey<_MessageComposerState>();
-  int _lastMessageCount = 0;
+  String _lastContent = '';
+  bool _followLatest = true;
+
+  void _scrollToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_followLatest || !_scrollController.hasClients) return;
+      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+    });
+  }
 
   @override
   void dispose() {
@@ -39,6 +48,7 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
 
+    _followLatest = true;
     _textController.clear();
     unawaited(context.read<ChatController>().sendMessage(text));
   }
@@ -58,24 +68,14 @@ class _ChatScreenState extends State<ChatScreen> {
     final messages = controller.messages;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
 
-    if (messages.length != _lastMessageCount) {
-      _lastMessageCount = messages.length;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scrollController.hasClients && messages.length > 1) {
-          if (MediaQuery.disableAnimationsOf(context)) {
-            _scrollController.jumpTo(
-              _scrollController.position.maxScrollExtent,
-            );
-            return;
-          }
-          _scrollController.animateTo(
-            _scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-          );
-        }
-      });
+    final content =
+        '${messages.length}:${messages.last.text}:${controller.isSending}:$keyboardVisible';
+    if (content != _lastContent) {
+      _lastContent = content;
+      if (messages.length == 1) _followLatest = true;
+      _scrollToLatest();
     }
+    final waiting = controller.isWaitingForResponse;
 
     return Scaffold(
       resizeToAvoidBottomInset: !widget.embedded,
@@ -108,7 +108,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    'MindCare · AI companion',
+                    'Mira · Your AI companion',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
@@ -121,6 +121,12 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         ),
         actions: [
+          if (controller.isSending)
+            IconButton(
+              tooltip: 'Stop response',
+              onPressed: controller.stopResponse,
+              icon: const Icon(Icons.stop_circle_outlined),
+            ),
           IconButton(
             tooltip: 'Start a new conversation',
             onPressed: controller.isSending
@@ -141,47 +147,75 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 850),
-                    child: ListView.builder(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      controller: _scrollController,
-                      padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
-                      itemCount:
-                          messages.length +
-                          (controller.isSending ? 1 : 0) +
-                          (messages.length == 1 ? 1 : 0),
-                      itemBuilder: (context, index) {
-                        if (messages.length == 1 && index == 0) {
-                          return _ConversationStarter(
-                            onPromptSelected: (prompt) =>
-                                unawaited(controller.sendMessage(prompt)),
-                          );
+                    child: NotificationListener<UserScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification.direction != ScrollDirection.forward &&
+                            notification.metrics.extentAfter < 80) {
+                          if (!_followLatest) {
+                            setState(() => _followLatest = true);
+                          }
+                        } else if (notification.direction ==
+                            ScrollDirection.forward) {
+                          if (_followLatest) {
+                            setState(() => _followLatest = false);
+                          }
                         }
-
-                        final messageIndex =
-                            index - (messages.length == 1 ? 1 : 0);
-                        if (messageIndex >= messages.length) {
-                          return _TypingIndicator(
-                            isTranscribing:
-                                _composerKey.currentState?.isPreparingAudio ??
-                                false,
-                          );
-                        }
-                        return ChatMessageBubble(
-                          key: ValueKey(
-                            '${messages[messageIndex].role}-$index',
-                          ),
-                          message: messages[messageIndex],
-                        );
+                        return false;
                       },
+                      child: ListView.builder(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.manual,
+                        controller: _scrollController,
+                        padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
+                        itemCount:
+                            messages.length +
+                            (waiting ? 1 : 0) +
+                            (messages.length == 1 ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (messages.length == 1 && index == 0) {
+                            return _ConversationStarter(
+                              onPromptSelected: (prompt) =>
+                                  unawaited(controller.sendMessage(prompt)),
+                            );
+                          }
+
+                          final messageIndex =
+                              index - (messages.length == 1 ? 1 : 0);
+                          if (messageIndex >= messages.length) {
+                            return _TypingIndicator(
+                              isTranscribing:
+                                  _composerKey.currentState?.isPreparingAudio ??
+                                  false,
+                            );
+                          }
+                          return ChatMessageBubble(
+                            key: ValueKey(
+                              '${messages[messageIndex].role}-$index',
+                            ),
+                            message: messages[messageIndex],
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
               ),
+              if (!_followLatest)
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() => _followLatest = true);
+                    _scrollToLatest();
+                  },
+                  icon: const Icon(Icons.arrow_downward_rounded, size: 16),
+                  label: const Text('Jump to latest'),
+                ),
               if (controller.error != null)
                 _ChatError(
                   message: controller.error!,
-                  onRetry: () => _retry(controller),
+                  onRetry: () {
+                    _followLatest = true;
+                    _retry(controller);
+                  },
                   retryLabel: _composerKey.currentState?.hasRecording == true
                       ? 'Send again'
                       : 'Retry',
@@ -192,6 +226,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 controller: _textController,
                 isSending: controller.isSending,
                 onSend: _sendMessage,
+                onStopResponse: controller.stopResponse,
                 onSendAudio: (bytes) =>
                     controller.sendAudio(bytes, fileName: 'recording.wav'),
               ),
@@ -320,9 +355,7 @@ class _TypingIndicator extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              isTranscribing
-                  ? 'Transcribing your voice…'
-                  : 'MindCare is responding…',
+              isTranscribing ? 'Transcribing your voice…' : 'Mira is thinking…',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],
@@ -375,6 +408,7 @@ class _MessageComposer extends StatefulWidget {
     required this.controller,
     required this.isSending,
     required this.onSend,
+    required this.onStopResponse,
     required this.onSendAudio,
     super.key,
   });
@@ -383,6 +417,7 @@ class _MessageComposer extends StatefulWidget {
   final bool compact;
   final bool isSending;
   final VoidCallback onSend;
+  final VoidCallback onStopResponse;
   final Future<bool> Function(Uint8List audio) onSendAudio;
 
   @override
@@ -693,6 +728,7 @@ class _MessageComposerState extends State<_MessageComposer> {
                     isSending: widget.isSending,
                     isStarting: _isStartingRecording,
                     onSend: widget.onSend,
+                    onStopResponse: widget.onStopResponse,
                     onRecord: _startRecording,
                   ),
                 if (_audioError != null) ...[
@@ -749,6 +785,7 @@ class _TextComposer extends StatelessWidget {
     required this.isSending,
     required this.isStarting,
     required this.onSend,
+    required this.onStopResponse,
     required this.onRecord,
   });
 
@@ -757,13 +794,14 @@ class _TextComposer extends StatelessWidget {
   final bool isSending;
   final bool isStarting;
   final VoidCallback onSend;
+  final VoidCallback onStopResponse;
   final VoidCallback onRecord;
 
   @override
   Widget build(BuildContext context) {
     final isBusy = isSending || isStarting;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(25),
@@ -782,7 +820,8 @@ class _TextComposer extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
-              enabled: !isBusy,
+              enabled: !isStarting,
+              onEditingComplete: () {},
               minLines: 1,
               maxLines: compact ? 3 : 5,
               maxLength: 4000,
@@ -790,7 +829,8 @@ class _TextComposer extends StatelessWidget {
               textInputAction: TextInputAction.send,
               onSubmitted: isBusy ? null : (_) => onSend(),
               decoration: const InputDecoration(
-                hintText: 'Share what’s on your mind…',
+                hintText: 'Message Mira…',
+                isDense: true,
                 counterText: '',
                 filled: false,
                 border: InputBorder.none,
@@ -798,7 +838,7 @@ class _TextComposer extends StatelessWidget {
                 focusedBorder: InputBorder.none,
                 contentPadding: EdgeInsets.symmetric(
                   horizontal: 3,
-                  vertical: 12,
+                  vertical: 9,
                 ),
               ),
             ),
@@ -827,14 +867,18 @@ class _TextComposer extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
             child: IconButton.filled(
-              tooltip: 'Send message',
-              onPressed: isBusy ? null : onSend,
+              tooltip: isSending ? 'Stop generating' : 'Send message',
+              onPressed: isStarting
+                  ? null
+                  : (isSending ? onStopResponse : onSend),
               style: IconButton.styleFrom(
                 backgroundColor: AppTheme.forest,
                 foregroundColor: Colors.white,
                 minimumSize: const Size(48, 48),
               ),
-              icon: const Icon(Icons.arrow_upward_rounded),
+              icon: Icon(
+                isSending ? Icons.stop_rounded : Icons.arrow_upward_rounded,
+              ),
             ),
           ),
         ],

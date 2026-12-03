@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../app/app_theme.dart';
 import '../../domain/chat_message.dart';
@@ -33,6 +34,7 @@ class ChatMessageBubble extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: isUser
                     ? CrossAxisAlignment.end
                     : CrossAxisAlignment.start,
@@ -54,13 +56,62 @@ class ChatMessageBubble extends StatelessWidget {
                           ? null
                           : Border.all(color: const Color(0xFFE8ECE9)),
                     ),
-                    child: Text(
-                      message.text,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: isUser ? Colors.white : AppTheme.ink,
+                    child: SelectionArea(
+                      child: Text(
+                        message.text,
+                        textAlign: TextAlign.left,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: isUser ? Colors.white : AppTheme.ink,
+                        ),
                       ),
                     ),
                   ),
+                  if (!isUser)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (message.isStreaming)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Mira is writing…',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppTheme.mutedInk,
+                              ),
+                            ),
+                          )
+                        else ...[
+                          IconButton(
+                            tooltip: 'Copy response',
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 16,
+                            icon: const Icon(Icons.copy_rounded),
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: message.text),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Response copied'),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                          if (message.interrupted)
+                            const Text(
+                              'Response stopped',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppTheme.mutedInk,
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
                   if (message.sources.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Wrap(

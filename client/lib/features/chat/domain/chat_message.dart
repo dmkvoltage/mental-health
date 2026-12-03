@@ -13,12 +13,16 @@ class ChatMessage {
     required this.role,
     this.sources = const [],
     this.safetyNotice = false,
+    this.isStreaming = false,
+    this.interrupted = false,
   });
 
   final String text;
   final ChatRole role;
   final List<SourceReference> sources;
   final bool safetyNotice;
+  final bool isStreaming;
+  final bool interrupted;
 
   bool get isUser => role == ChatRole.user;
 }
