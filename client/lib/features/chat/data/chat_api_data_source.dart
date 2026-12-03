@@ -168,6 +168,8 @@ class ChatApiDataSource {
       422 when isAudio =>
         'We could not transcribe that recording. Try speaking clearly and again.',
       422 => 'Please check your message and try again.',
+      503 =>
+        'The chat service is temporarily unavailable. Please try again shortly.',
       502 when isAudio =>
         'Voice transcription is temporarily unavailable. Please try again.',
       _ => 'MindCare could not reply right now. Please try again.',

@@ -149,6 +149,30 @@ void main() {
       client.close();
     });
 
+    test(
+      'reports a chat service outage without treating it as a missing session',
+      () async {
+        final client = MockClient(
+          (_) async => http.Response('{"detail":"Unavailable"}', 503),
+        );
+        final dataSource = ChatApiDataSource(
+          client: client,
+          baseUri: Uri.parse('http://localhost:8000'),
+        );
+        await expectLater(
+          dataSource.sendMessage('Hello'),
+          throwsA(
+            isA<Exception>().having(
+              (error) => error.toString(),
+              'message',
+              contains('chat service is temporarily unavailable'),
+            ),
+          ),
+        );
+        client.close();
+      },
+    );
+
     test('reports an actionable error for a failed request', () async {
       final client = MockClient(
         (_) async => http.Response('{"detail":"Chat session not found."}', 404),

@@ -211,7 +211,9 @@ class _HomeShellState extends State<HomeShell> {
                 Expanded(
                   child: MediaQuery.removePadding(
                     context: context,
-                    removeTop: true,
+                    // The chat app bar owns the status-bar inset once the
+                    // shared header is hidden for the keyboard.
+                    removeTop: !keyboardVisible,
                     child: body,
                   ),
                 ),

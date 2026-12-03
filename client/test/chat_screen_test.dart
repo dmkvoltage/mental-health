@@ -48,10 +48,14 @@ void main() {
     ) async {
       tester.view.physicalSize = scenario.$1;
       tester.view.devicePixelRatio = 1;
+      tester.view.viewPadding = const FakeViewPadding(top: 34, bottom: 16);
+      tester.view.padding = const FakeViewPadding(top: 34, bottom: 16);
       tester.platformDispatcher.textScaleFactorTestValue = scenario.$3;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetViewInsets);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPadding);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       SharedPreferences.setMockInitialValues({
         'onboarded': true,
@@ -77,6 +81,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(tester.testTextInput.isVisible, isTrue);
+      expect(
+        tester.getTopLeft(find.text('A space to talk')).dy,
+        greaterThanOrEqualTo(34),
+      );
       await tester.enterText(
         find.byType(TextField),
         'I feel stressed.\nI would like to talk.\nIt has been a long day.\nCan you help me reflect?',
