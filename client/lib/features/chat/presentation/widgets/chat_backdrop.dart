@@ -14,7 +14,9 @@ class ChatBackdrop extends StatelessWidget {
         child: IgnorePointer(
           child: RepaintBoundary(
             child: CustomPaint(
-              painter: _NeuralGardenWallpaper(MediaQuery.sizeOf(context).height),
+              painter: _NeuralGardenWallpaper(
+                MediaQuery.sizeOf(context).height,
+              ),
             ),
           ),
         ),

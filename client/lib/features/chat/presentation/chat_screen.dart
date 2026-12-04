@@ -949,8 +949,8 @@ class _TextComposer extends StatelessWidget {
               maxLines: compact ? 3 : 5,
               maxLength: 4000,
               textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.send,
-              onSubmitted: isBusy ? null : (_) => onSend(),
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
               decoration: const InputDecoration(
                 hintText: 'Message Mira…',
                 isDense: true,

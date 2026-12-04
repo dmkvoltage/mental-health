@@ -207,6 +207,17 @@ void main() {
         await tester.tap(find.byTooltip('Discard recording'));
         await Future<void>.delayed(const Duration(milliseconds: 50));
       });
+      // Filesystem completion can arrive after the tap's async test zone exits.
+      for (
+        var attempt = 0;
+        attempt < 10 && controller.error != null;
+        attempt++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
       expect(find.text('Voice upload failed.'), findsNothing);
       expect(controller.error, isNull);
